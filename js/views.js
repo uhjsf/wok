@@ -354,6 +354,7 @@
         '<a class="quick" href="#/practice" data-act="start-practice"><b>随机刷题</b><span>按章节与题型随机抽题</span></a>' +
         '<a class="quick" href="#/exam"><b>组卷考试</b><span>按分值自动出卷并限时评分</span></a>' +
         '<a class="quick" href="#/wrong"><b>错题重刷</b><span>' + fmtCount(st.wrong) + ' 道待消化</span></a>' +
+        '<a class="quick" href="#/plan"><b>复习计划</b><span>' + (store.plans && store.plans.length ? '已定 ' + store.plans.length + ' 套计划' : '按考试日期分配每天题量') + '</span></a>' +
         '<a class="quick" href="#/bank"><b>题库管理</b><span>搜索、筛选、导入、导出</span></a>' +
       '</div>' +
     '</section>';
@@ -535,7 +536,7 @@
     return ids;
   }
 
-  function startPractice(f, presetPool) {
+  function startPractice(f, presetPool, planId) {
     var pool = presetPool || buildPool(f);
     if (!pool.length) {
       U.toast('没有符合条件的题目，换个筛选条件试试', 'warn');
@@ -549,7 +550,8 @@
       startedAt: Date.now(),
       filter: f || defaultFilter(),
       shuffle: !!store.settings.shuffleOptions,
-      order: {}
+      order: {},
+      planId: planId || null
     };
     if (location.hash.indexOf('#/practice') < 0) location.hash = '#/practice';
     else App.render();
@@ -699,6 +701,7 @@
         // 单选 / 判断：立即判定
         s.answers[q.id] = { picked: [pick], done: true, ok: QB.judgeAnswer(q, [pick]) };
         store.record(q, s.answers[q.id].ok);
+        if (s.planId && App.planMark) App.planMark(s.planId, q.id);
         saveSession();
         refreshCard(root);
         if (store.settings.autoNext && s.answers[q.id].ok) {
@@ -727,6 +730,7 @@
           st2.ok = QB.judgeAnswer(q2, st2.picked);
           s.answers[q2.id] = st2;
           store.record(q2, st2.ok);
+          if (s.planId && App.planMark) App.planMark(s.planId, q2.id);
           saveSession();
           refreshCard(root);
           break;
@@ -762,6 +766,7 @@
           st4.ok = yes;
           st4.submitted = true;
           store.recordEssay(q4, yes);
+          if (s.planId && App.planMark) App.planMark(s.planId, q4.id);
           saveSession();
           refreshCard(root);
           break;
@@ -909,14 +914,22 @@
   var KIND_NAME = {};
   KIND_LIST.forEach(function (x) { KIND_NAME[x.k] = x.name; });
 
-  /* 考试大纲给的分值结构：整卷 150 分 */
+  /* 各科目的标准卷结构 */
   var PAPER_PRESETS = {
     '综合化学': {
+      total: 150,
       counts: { single: 40, multi: 0, judge: 20, short: 6, calc: 2, essay: 0 },
       scores: { single: 2, multi: 2, judge: 1, short: 5, calc: 10, essay: 10 },
       minutes: 120
     },
+    'HSE安全': {
+      total: 100,
+      counts: { single: 30, multi: 10, judge: 20, short: 0, calc: 0, essay: 0 },
+      scores: { single: 2, multi: 2, judge: 1, short: 5, calc: 10, essay: 10 },
+      minutes: 90
+    },
     '化工原理': {
+      total: 150,
       counts: { single: 50, multi: 10, judge: 20, short: 0, calc: 0, essay: 2 },
       scores: { single: 2, multi: 1, judge: 1, short: 5, calc: 10, essay: 10 },
       minutes: 120
@@ -940,6 +953,7 @@
       scores: Object.assign({}, p.scores),
       chapters: [],
       minutes: p.minutes,
+      target: p.total || 150,
       shuffle: false
     };
   }
@@ -952,6 +966,7 @@
       cfg.counts = Object.assign({}, p.counts);
       cfg.scores = Object.assign({}, p.scores);
       cfg.minutes = p.minutes;
+      cfg.target = p.total || 150;
     }
   }
 
@@ -987,7 +1002,7 @@
     });
     h += '</div>';
     if (PAPER_PRESETS[cfg.subject]) {
-      h += '<div class="cfg-hint muted small">已套用「' + esc(cfg.subject) + ' 150 分标准卷」结构，可自由调整题数与分值。</div>';
+      h += '<div class="cfg-hint muted small">已套用「' + esc(cfg.subject) + ' ' + (cfg.target || 150) + ' 分标准卷」结构，可自由调整题数与分值。</div>';
     }
     h += '</div>';
 
@@ -1010,10 +1025,10 @@
     h += '</div></div>';
 
     var total = paperTotal(cfg);
-    h += '<div class="cfg-total ' + (total === 150 ? 'ok' : '') + '">' +
+    h += '<div class="cfg-total ' + (total === (cfg.target || 150) ? 'ok' : '') + '">' +
       '<span>总分</span><b id="exam-total">' + total + '</b><span>分</span>' +
       '<span class="muted small">&nbsp;共 ' + paperCount(cfg) + ' 题' +
-      (total === 150 ? ' · 标准卷' : ' · 非 150 分') + '</span></div>';
+      (total === (cfg.target || 150) ? ' · 标准卷' : ' · 非 ' + (cfg.target || 150) + ' 分') + '</span></div>';
 
     h += '<div class="cfg-sec"><h4>章节范围</h4><div class="chapter-picker">';
     store.chaptersOf(cfg.subject ? [cfg.subject] : []).forEach(function (c) {
@@ -1091,7 +1106,7 @@
     var cfg = S.examCfg || (S.examCfg = defaultCfg());
     var html = '<div class="page">' +
       '<div class="page-head"><h1>组卷考试</h1>' +
-        '<p class="muted">按科目与题型自动抽题，整卷 150 分，限时作答，交卷即时评分。</p></div>' +
+        '<p class="muted">按科目与题型自动抽题，题数与分值可调，限时作答，交卷即时评分。</p></div>' +
       '<div class="card">' + examConfigHtml(cfg) + '</div>' +
       '<div class="exam-start"><span class="muted">共 <b id="exam-count">' + paperCount(cfg) + '</b> 题 · <b id="exam-total2">' + paperTotal(cfg) + '</b> 分</span>' +
       '<div class="exam-start-actions">' +
@@ -1109,7 +1124,7 @@
       var t1 = root.querySelector('#exam-total');
       if (t1) t1.textContent = total;
       var box = root.querySelector('.cfg-total');
-      if (box) box.classList.toggle('ok', total === 150);
+      if (box) box.classList.toggle('ok', total === (cfg.target || 150));
       var t2 = root.querySelector('#exam-total2');
       if (t2) t2.textContent = total;
       var c1 = root.querySelector('#exam-count');
@@ -1590,7 +1605,7 @@
   App.practiceHotkey = handleHotkey;
   App.openPracticeSetup = openPracticeSetup;
   App.printPaper = printPaper;
-  App.startPracticeByIds = function (ids) {
-    startPractice({ chapters: [], types: [], range: 'all', limit: 0, order: 'none' }, ids.slice());
+  App.startPracticeByIds = function (ids, planId) {
+    startPractice({ chapters: [], types: [], range: 'all', limit: 0, order: 'none' }, ids.slice(), planId);
   };
 })(window);
