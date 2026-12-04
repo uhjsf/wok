@@ -165,7 +165,7 @@
       html += ui.optionsHtml(q, [], { reveal: true });
     }
     if (q.type === 'essay') {
-      html += '<div class="answer-block">' + (App.chem ? App.chem(q.analysis || '（无参考答案）') : esc(q.analysis || '（无参考答案）')) + '</div>';
+      html += '<div class="answer-block detail-ans-wrap">' + App.ansWrapHtml(q, '') + '</div>';
     }
     html += '<div class="detail-ans">正确答案：<b>' + esc(QB.answerText(q)) + '</b></div>';
     if (q.analysis && q.type !== 'essay') html += '<div class="detail-ans">解析：' + (App.chem ? App.chem(q.analysis) : esc(q.analysis)) + '</div>';

@@ -13,7 +13,8 @@
     customBank: 'qb.customBank.v1',
     session: 'qb.session.v1',
     plan: 'qb.plan.v1',
-    plans: 'qb.plans.v1'
+    plans: 'qb.plans.v1',
+    answerEdit: 'qb.answerEdit.v1'
   };
 
   var DEFAULTS = {
@@ -141,6 +142,17 @@
   store.days = U.Storage.get(K.days, {});
   store.history = U.Storage.get(K.history, []);
   store.settings = Object.assign({}, DEFAULTS, U.Storage.get(K.settings, {}));
+  /* 自改参考答案：{ 题号: '我自己的说法' }，只影响显示与对比，不改内置题库 */
+  store.answerEdits = U.Storage.get(K.answerEdit, {});
+  store.setAnswer = function (qid, text) {
+    if (text == null || text === '') delete store.answerEdits[qid];
+    else store.answerEdits[qid] = text;
+    U.Storage.set(K.answerEdit, store.answerEdits);
+  };
+  store.refAnswer = function (q) {
+    var e = store.answerEdits[q.id];
+    return (e != null ? e : (q.analysis || ''));
+  };
   /* 复习计划：可以有多套（全部科目 / 综合化学 / 化工原理 各自一套） */
   store.plans = U.Storage.get(K.plans, null);
   if (!store.plans) {

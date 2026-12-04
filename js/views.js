@@ -160,21 +160,66 @@
     return { html: out, matched: matched };
   }
 
+  /* 参考答案：优先用你自己改过的那份 */
+  var editingAns = null;
+  function refAnswer(q) {
+    return store.refAnswer ? store.refAnswer(q) : (q.analysis || '');
+  }
+  function isEdited(q) {
+    return store.answerEdits && store.answerEdits[q.id] != null;
+  }
+
+  /* 参考答案整块（标题 + 正文 / 编辑框），刷题页与题库详情共用 */
+  function ansWrapHtml(q, mine) {
+    mine = String(mine || '').trim();
+    var ref = String(refAnswer(q) || '').trim();
+    var editing = editingAns === q.id;
+    var marked = (ref && mine && !editing) ? markOverlap(ref, mine) : null;
+    var h = '<div class="ec-col" data-ans-wrap data-qid="' + esc(q.id) + '">';
+    h += '<div class="ec-title">参考答案' +
+      (isEdited(q) ? '<span class="ec-tag ec-tag-edit">已改</span>' : '') +
+      (editing ? '' : '<button type="button" class="ans-edit-btn" data-act="ans-edit" data-qid="' + esc(q.id) + '" title="改成自己的说法，方便记">✎ 改</button>') +
+      (marked ? '<span class="ec-tag">绿色 = 你也写到了</span>' : '') +
+      '</div>';
+    if (editing) {
+      h += '<div class="ec-body"><textarea class="essay-input ans-input" data-ans-input rows="8" placeholder="用自己的话写一遍，保存后就是你自己的参考答案…">' +
+        esc(ref) + '</textarea>' +
+        '<div class="essay-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-act="ans-save" data-qid="' + esc(q.id) + '">保存</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="ans-cancel">取消</button>' +
+          (isEdited(q) ? '<button type="button" class="btn btn-text btn-sm" data-act="ans-reset" data-qid="' + esc(q.id) + '">恢复原文</button>' : '') +
+        '</div></div>';
+    } else {
+      var body = marked
+        ? (App.chemRaw ? App.chemRaw(marked.html) : marked.html)
+        : (ref ? chemHtml(ref) : '<span class="muted">（原文档没有给出参考答案）</span>');
+      h += '<div class="ec-body">' + body + '</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+  App.ansWrapHtml = ansWrapHtml;
+
+  /* 当前这道题在刷题会话里写过什么 */
+  function mineOf(qid) {
+    var s = App.state.practice;
+    if (s && s.answers && s.answers[qid] && s.answers[qid].text) return s.answers[qid].text;
+    return '';
+  }
+
   /* 我的答案 / 参考答案 并排对比 */
   function essayCompareHtml(q, st) {
     var mine = String((st && st.text) || '').trim();
-    var ref = String(q.analysis || '').trim();
-    var marked = ref ? markOverlap(ref, mine) : { html: '', matched: 0 };
+    var ref = String(refAnswer(q) || '').trim();
+    var editing = editingAns === q.id;
+    var marked = (ref && mine && !editing) ? markOverlap(ref, mine) : { matched: 0 };
     var h = '<div class="essay-compare">';
     h += '<div class="ec-grid">';
     h += '<div class="ec-col"><div class="ec-title">我的答案</div>' +
       '<div class="ec-body">' + (mine ? chemHtml(mine) : '<span class="muted">（没有写）</span>') + '</div></div>';
-    h += '<div class="ec-col"><div class="ec-title">参考答案' +
-      (ref && mine ? '<span class="ec-tag">绿色 = 你也写到了</span>' : '') + '</div>' +
-      '<div class="ec-body">' + (ref ? (App.chemRaw ? App.chemRaw(marked.html) : marked.html) : '<span class="muted">（原文档没有给出参考答案）</span>') +
-      '</div></div>';
+    h += ansWrapHtml(q, mine);
     h += '</div>';
-    if (ref && mine) {
+    if (marked.matched && ref && mine && !editing) {
       var pct = Math.max(0, Math.min(100, Math.round(marked.matched / ref.replace(/\s+/g, '').length * 100)));
       h += '<div class="ec-stat">参考答案里约 <b>' + pct + '%</b> 的内容你也写到了' +
         '<span class="muted">（按文字重合度估算，仅供参考，得分还得自己判断）</span></div>';
@@ -182,6 +227,56 @@
     h += '</div>';
     return h;
   }
+
+  /* 参考答案的编辑按钮：任何页面都能用 */
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!t) return;
+    var act = t.getAttribute('data-act');
+    if (act !== 'ans-edit' && act !== 'ans-save' && act !== 'ans-cancel' && act !== 'ans-reset') return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    // 弹窗里就地刷新这一块，不重绘整页
+    function redraw(qid) {
+      var inModal = !!document.querySelector('.modal-mask');
+      var q = store.get(qid);
+      if (inModal && q) {
+        var wrap = document.querySelector('[data-ans-wrap][data-qid="' + qid + '"]');
+        if (wrap) {
+          var tmp = document.createElement('div');
+          tmp.innerHTML = ansWrapHtml(q, mineOf(qid));
+          wrap.parentNode.replaceChild(tmp.firstChild, wrap);
+          return;
+        }
+      }
+      App.render();
+    }
+
+    if (act === 'ans-edit') {
+      editingAns = t.getAttribute('data-qid');
+      redraw(editingAns);
+    } else if (act === 'ans-cancel') {
+      var cur = editingAns;
+      editingAns = null;
+      redraw(cur);
+    } else if (act === 'ans-save') {
+      var box = document.querySelector('[data-ans-input]');
+      var qid = t.getAttribute('data-qid');
+      var txt = box ? box.value.trim() : '';
+      if (!txt) { U.toast('内容空的，想还原请点「恢复原文」', 'warn'); return; }
+      store.setAnswer(qid, txt);
+      editingAns = null;
+      U.toast('已保存到本机，之后都用你这份');
+      redraw(qid);
+    } else if (act === 'ans-reset') {
+      var rid = t.getAttribute('data-qid');
+      store.setAnswer(rid, null);
+      editingAns = null;
+      U.toast('已恢复原文');
+      redraw(rid);
+    }
+  });
 
   /* 主观题作答区 */
   function essayBlockHtml(q, st) {
@@ -1501,7 +1596,7 @@
       if (q.type !== 'essay') {
         html += optionsHtml(q, item.picked, { reveal: true });
         html += '<div class="review-ans">你的答案：<b>' + (item.picked.join('') || '未作答') + '</b>　正确答案：<b>' + esc(QB.answerText(q)) + '</b></div>';
-        if (q.analysis) html += '<div class="review-expl"><b>解析：</b>' + chemHtml(q.analysis) + '</div>';
+        if (refAnswer(q)) html += '<div class="review-expl"><b>解析：</b>' + chemHtml(refAnswer(q)) + '</div>';
       } else {
         html += essayCompareHtml(q, { text: item.text });
       }
@@ -1584,7 +1679,7 @@
         }).join('') + '</div>';
       }
       if (withAnswers) {
-        h += '<div class="pq-ans">答案：' + esc(q.type === 'essay' ? (q.analysis || '') : QB.answerText(q)) +
+        h += '<div class="pq-ans">答案：' + esc(q.type === 'essay' ? refAnswer(q) : QB.answerText(q)) +
           (item.picked ? '　（作答：' + esc(item.picked.join('') || '未答') + '）' : '') + '</div>';
       } else {
         h += '<div class="pq-blank"></div>';
