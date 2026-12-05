@@ -1232,9 +1232,11 @@
             return;
           }
           var el = e.target.closest('[data-font],[data-fontfamily],[data-motionlv],[data-act]');
-          if (!el) return;
+          if (!el || el === document.documentElement) return;
           if (el.hasAttribute('data-font')) {
-            store.settings.fontScale = parseFloat(el.getAttribute('data-font'));
+            var fs = parseFloat(el.getAttribute('data-font'));
+            if (!isFinite(fs)) return;
+            store.settings.fontScale = fs;
             store.saveSettings();
             App.applyFont();
             App.render();

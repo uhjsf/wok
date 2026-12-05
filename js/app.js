@@ -14,7 +14,7 @@
     U.$$('[data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === name);
     });
-    var map = { bank: 'home', wrong: 'practice', fav: 'practice', review: 'plan' };
+    var map = { bank: 'home', wrong: 'practice', fav: 'practice' };
     var tab = map[name] || name;
     U.$$('.tabbar [data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === tab);
@@ -123,7 +123,7 @@
   /* 字体偏好：auto（跟主题）/ serif / mono */
   App.applyFontFamily = function () {
     var f = store.settings.fontFamily || 'auto';
-    document.documentElement.setAttribute('data-font', f);
+    document.documentElement.setAttribute('data-fontmode', f);
   };
   App.applyFont = function () {
     var s = store.settings.fontScale || 1;

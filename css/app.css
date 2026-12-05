@@ -2544,15 +2544,15 @@ html { scroll-behavior: smooth; }
 }
 
 /* ---------- 字体偏好 ---------- */
-[data-font="serif"] body,
-[data-font="serif"] .qstem {
+[data-fontmode="serif"] body,
+[data-fontmode="serif"] .qstem {
   font-family: "Songti SC", "STSong", "SimSun", "Source Han Serif SC", "Noto Serif CJK SC", Georgia, serif;
 }
-[data-font="mono"] body {
+[data-fontmode="mono"] body {
   font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Microsoft YaHei UI", monospace;
   letter-spacing: 0;
 }
-[data-font="mono"] .qstem { font-family: inherit; }
+[data-fontmode="mono"] .qstem { font-family: inherit; }
 
 /* ---------- 动效强度 ---------- */
 [data-motion="soft"] .card:hover,
@@ -2795,4 +2795,12 @@ html { scroll-behavior: smooth; }
 [data-theme="liquid"] .bar {
   background: rgba(255, 255, 255, .60);
   box-shadow: inset 0 1px 2px rgba(30, 34, 90, .16);
+}
+/* 底部导航 7 项：再收一档字号，保证不折行、可点 */
+.tabbar { padding: 5px; }
+.tabbar a { font-size: 11px; padding: 7px 0; }
+@media (max-width: 430px) {
+  .tabbar { left: 6px; right: 6px; padding: 4px; }
+  .tabbar a { font-size: 10px; padding: 7px 0; }
+  .tabbar a.active { font-size: 10px; }
 }
