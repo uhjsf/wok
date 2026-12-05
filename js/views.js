@@ -278,6 +278,73 @@
     }
   });
 
+  /* ---------- 每题笔记 ---------- */
+  var editingNote = null;
+  function noteBlockHtml(q) {
+    var txt = store.noteOf ? store.noteOf(q.id) : '';
+    var editing = editingNote === q.id;
+    var h = '<div class="qnote" data-note-wrap data-qid="' + esc(q.id) + '">';
+    if (editing) {
+      h += '<textarea class="essay-input note-input" data-note-input rows="4" placeholder="记点什么：易错点、口诀、考点…">' + esc(txt) + '</textarea>' +
+        '<div class="qnote-actions">' +
+          '<button type="button" class="btn btn-primary btn-sm" data-act="note-save" data-qid="' + esc(q.id) + '">保存</button>' +
+          '<button type="button" class="btn btn-ghost btn-sm" data-act="note-cancel">取消</button>' +
+          (txt ? '<button type="button" class="btn btn-text btn-sm" data-act="note-del" data-qid="' + esc(q.id) + '">删除</button>' : '') +
+        '</div>';
+    } else if (txt) {
+      h += '<div class="qnote-body"><b>📝 笔记</b>' + chemHtml(txt) + '</div>' +
+        '<button type="button" class="qnote-edit" data-act="note-edit" data-qid="' + esc(q.id) + '">编辑</button>';
+    } else {
+      h += '<button type="button" class="qnote-add" data-act="note-edit" data-qid="' + esc(q.id) + '">＋ 记一笔</button>';
+    }
+    h += '</div>';
+    return h;
+  }
+  App.noteBlockHtml = noteBlockHtml;
+
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!t) return;
+    var act = t.getAttribute('data-act');
+    if (act !== 'note-edit' && act !== 'note-save' && act !== 'note-cancel' && act !== 'note-del') return;
+    e.preventDefault();
+    e.stopPropagation();
+    var qid = t.getAttribute('data-qid');
+
+    function redraw(id) {
+      var wrap = document.querySelector('[data-note-wrap][data-qid="' + id + '"]');
+      var q = store.get(id);
+      if (wrap && q) {
+        var tmp = document.createElement('div');
+        tmp.innerHTML = noteBlockHtml(q);
+        wrap.parentNode.replaceChild(tmp.firstChild, wrap);
+        return true;
+      }
+      return false;
+    }
+
+    if (act === 'note-edit') {
+      editingNote = qid;
+      if (!redraw(qid)) App.render();
+    } else if (act === 'note-cancel') {
+      var cur = editingNote;
+      editingNote = null;
+      if (!redraw(cur)) App.render();
+    } else if (act === 'note-save') {
+      var box = document.querySelector('[data-note-input]');
+      var txt = box ? box.value.trim() : '';
+      store.setNote(qid, txt);
+      editingNote = null;
+      U.toast(txt ? '笔记已保存' : '清空了');
+      if (!redraw(qid)) App.render();
+    } else if (act === 'note-del') {
+      store.setNote(qid, '');
+      editingNote = null;
+      U.toast('笔记已删除');
+      if (!redraw(qid)) App.render();
+    }
+  });
+
   /* 主观题作答区 */
   function essayBlockHtml(q, st) {
     st = st || {};
@@ -449,6 +516,7 @@
         '<a class="quick" href="#/practice" data-act="start-practice"><b>随机刷题</b><span>按章节与题型随机抽题</span></a>' +
         '<a class="quick" href="#/exam"><b>组卷考试</b><span>按分值自动出卷并限时评分</span></a>' +
         '<a class="quick" href="#/wrong"><b>错题重刷</b><span>' + fmtCount(st.wrong) + ' 道待消化</span></a>' +
+        '<a class="quick" href="#/review"><b>智能复习</b><span>' + (function(){ var n = store.dueReviews ? store.dueReviews().length : 0; return n ? n + ' 道今天该复习' : '按遗忘曲线自动排期'; })() + '</span></a>' +
         '<a class="quick" href="#/plan"><b>复习计划</b><span>' + (store.plans && store.plans.length ? '已定 ' + store.plans.length + ' 套计划' : '按考试日期分配每天题量') + '</span></a>' +
         '<a class="quick" href="#/bank"><b>题库管理</b><span>搜索、筛选、导入、导出</span></a>' +
       '</div>' +
@@ -710,6 +778,8 @@
       html += feedbackHtml(q, st, optList);
     }
 
+    html += noteBlockHtml(q);
+
     html += '<div class="qfoot">' +
       '<button class="btn btn-ghost" data-act="prev" ' + (s.idx === 0 ? 'disabled' : '') + '>‹ 上一题</button>' +
       '<div class="qfoot-mid">' +
@@ -761,6 +831,8 @@
           '<span class="muted">已答 ' + answered + ' / ' + s.pool.length + '</span>' +
         '</div>' +
         '<div class="pt-right">' +
+          '<button class="btn btn-sm btn-ghost" data-act="focus" title="隐藏页头页脚，只留题目（快捷键 F）">' +
+            (store.settings.focus ? '退出专注' : '专注') + '</button>' +
           '<button class="btn btn-sm btn-ghost" data-act="restart">重开</button>' +
         '</div>' +
       '</div>' +
@@ -867,6 +939,12 @@
           break;
         case 'restart':
           if (s) startPractice(s.filter);
+          break;
+        case 'focus':
+          store.settings.focus = !store.settings.focus;
+          store.saveSettings();
+          if (App.applyFocus) App.applyFocus();
+          App.render();
           break;
         case 'again':
           startPractice(s ? s.filter : defaultFilter());

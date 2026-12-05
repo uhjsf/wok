@@ -147,6 +147,49 @@
     raf(frame);
   };
 
+  /* ---------------- 滚动入场 ---------------- */
+  M.reveal = function (root) {
+    if (!M.enabled || !global.IntersectionObserver) return;
+    var els = root.querySelectorAll('.page > .card, .page > section, .page > .grid-2 > .card');
+    if (!els.length) return;
+    var io = new global.IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        en.target.classList.add('in-view');
+        io.unobserve(en.target);
+      });
+    }, { rootMargin: '0px 0px -8% 0px', threshold: .06 });
+    Array.prototype.forEach.call(els, function (el, i) {
+      // 首屏元素直接显示，不用等滚动
+      var r = el.getBoundingClientRect();
+      if (r.top < global.innerHeight * .92) { el.classList.add('in-view'); return; }
+      el.classList.add('will-reveal');
+      io.observe(el);
+    });
+    // 兜底：1.5 秒后仍未触发的（观察器异常、页面被隐藏等）一律显示
+    setTimeout(function () {
+      Array.prototype.forEach.call(root.querySelectorAll('.will-reveal'), function (el) {
+        el.classList.add('in-view');
+      });
+    }, 1500);
+  };
+
+  /* ---------------- 按钮涟漪 ---------------- */
+  M.ripple = function (e) {
+    if (!M.enabled) return;
+    var btn = e.target && e.target.closest ? e.target.closest('.btn, .chip-btn, .icon-btn') : null;
+    if (!btn) return;
+    var r = btn.getBoundingClientRect();
+    var d = Math.max(r.width, r.height) * 2;
+    var s = document.createElement('span');
+    s.className = 'ripple';
+    s.style.width = s.style.height = d + 'px';
+    s.style.left = (e.clientX - r.left - d / 2) + 'px';
+    s.style.top = (e.clientY - r.top - d / 2) + 'px';
+    btn.appendChild(s);
+    setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 620);
+  };
+
   /* ---------------- 页面级总入口 ---------------- */
   M.page = function (root) {
     if (!root) return;

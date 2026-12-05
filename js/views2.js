@@ -169,6 +169,7 @@
     }
     html += '<div class="detail-ans">正确答案：<b>' + esc(QB.answerText(q)) + '</b></div>';
     if (q.analysis && q.type !== 'essay') html += '<div class="detail-ans">解析：' + (App.chem ? App.chem(q.analysis) : esc(q.analysis)) + '</div>';
+    html += App.noteBlockHtml ? App.noteBlockHtml(q) : '';
     html += '<div class="detail-meta muted small">章节：' + esc(q.chapter) + (q.section ? ' / ' + esc(q.section) : '') +
       (p ? '　已练 ' + p.n + ' 次，答对 ' + p.ok + ' 次' : '　尚未练习') + '</div>';
 
@@ -508,6 +509,44 @@
   };
 
   /* ================= 统计 ================= */
+  /* 近 12 周热力图：颜色深浅代表当天做了多少题 */
+  function heatmapHtml() {
+    var counts = store.dayCounts();
+    var weeks = 12, cells = [];
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    // 从本周日往前推 11 周
+    var start = new Date(today);
+    start.setDate(start.getDate() - start.getDay() - (weeks - 1) * 7);
+    var max = 1;
+    var days = [];
+    for (var i = 0; i < weeks * 7; i++) {
+      var d = new Date(start); d.setDate(start.getDate() + i);
+      var k = U.fmtDate(d.getTime());
+      var n = counts[k] || 0;
+      if (n > max) max = n;
+      days.push({ key: k, n: n, date: d, future: d > today });
+    }
+    var total = days.reduce(function (a, x) { return a + x.n; }, 0);
+    var active = days.filter(function (x) { return x.n > 0; }).length;
+
+    var grid = '';
+    for (var w = 0; w < weeks; w++) {
+      grid += '<div class="hm-week">';
+      for (var dd = 0; dd < 7; dd++) {
+        var x = days[w * 7 + dd];
+        if (!x) { grid += '<i class="hm-cell empty"></i>'; continue; }
+        var lv = x.n === 0 ? 0 : Math.min(4, Math.ceil(x.n / max * 4));
+        grid += '<i class="hm-cell lv' + lv + (x.future ? ' future' : '') + '" title="' + x.key + '：' + x.n + ' 题"></i>';
+      }
+      grid += '</div>';
+    }
+    return '<div class="card"><div class="card-head"><h2>学习热力图</h2>' +
+      '<span class="muted">近 12 周 · 有 ' + active + ' 天在练 · 共 ' + fmtCount(total) + ' 题</span></div>' +
+      '<div class="hm-wrap"><div class="hm-grid">' + grid + '</div>' +
+      '<div class="hm-legend"><span class="muted small">少</span>' +
+        '<i class="hm-cell lv0"></i><i class="hm-cell lv1"></i><i class="hm-cell lv2"></i><i class="hm-cell lv3"></i><i class="hm-cell lv4"></i>' +
+        '<span class="muted small">多</span></div></div></div>';
+  }
   Views.stats = function () {
     var st = store.stats();
     var cs = store.chapterStats();
@@ -531,6 +570,8 @@
             '<div class="chart-bar-wrap"><div class="chart-bar" style="height:' + h + '%"></div></div>' +
             '<div class="chart-x">' + (d.n ? d.label : '') + '</div></div>';
         }).join('') + '</div></div>' +
+
+      heatmapHtml() +
 
       '<div class="grid-2">' +
         '<div class="card"><div class="card-head"><h2>题型掌握</h2></div><div class="type-stats">' +
@@ -935,7 +976,94 @@
   };
 
   /* 首页上的小条：有计划才显示，多个计划时显示最紧急的那个 */
+  /* ================= 智能复习（艾宾浩斯） ================= */
+  Views.review = function () {
+    var due = store.dueReviews();
+    var gaps = store.reviewGaps || [1, 2, 4, 7, 15, 30, 60];
+    var total = Object.keys(store.review || {}).length;
+    var today = U.dayKey();
+
+    // 按到期日分组统计
+    var byDay = {};
+    Object.keys(store.review || {}).forEach(function (id) {
+      var it = store.review[id];
+      if (!it || !it.due) return;
+      byDay[it.due] = (byDay[it.due] || 0) + 1;
+    });
+
+    var html = '<div class="page">' +
+      '<div class="page-head"><h1>智能复习</h1>' +
+        '<p class="muted">按艾宾浩斯曲线排期：答对往后推 ' + gaps.join(' / ') + ' 天，答错回到第 1 天。</p></div>';
+
+    html += '<section class="stat-row">' +
+      ui.statCard('今天该复习', fmtCount(due.length) + '<span class="unit">题</span>', due.length ? '已经到期' : '暂时没有', due.length ? 'tone-amber' : '', 'flame') +
+      ui.statCard('在队列里', fmtCount(total) + '<span class="unit">题</span>', '练过的题自动加入', 'tone-blue', 'pulse') +
+      '</section>';
+
+    if (due.length) {
+      html += '<div class="exam-start"><span class="muted">共 ' + fmtCount(due.length) + ' 题到期，建议先复习这些。</span>' +
+        '<div class="exam-start-actions">' +
+          '<button class="btn btn-ghost" data-act="rv-all">全部 ' + Math.min(due.length, 100) + ' 题</button>' +
+          '<button class="btn btn-primary btn-lg" data-act="rv-start">开始复习</button>' +
+        '</div></div>';
+    } else {
+      html += '<div class="card"><div class="empty-state"><div class="es-icon">🌱</div>' +
+        '<p>今天没有到期的题。去<a href="#/practice">刷两组</a>，练过的题会自动进入复习队列。</p></div></div>';
+    }
+
+    // 未来 7 天到期量
+    var next7 = '';
+    for (var i = 0; i < 7; i++) {
+      var d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i);
+      var k = U.fmtDate(d.getTime());
+      var n = (i === 0) ? Math.max(byDay[k] || 0, due.length) : (byDay[k] || 0);
+      next7 += '<div class="rv-day' + (i === 0 ? ' today' : '') + '">' +
+        '<span class="rv-num">' + (i === 0 ? '今天' : (d.getMonth() + 1) + '/' + d.getDate()) + '</span>' +
+        '<b>' + n + '</b><span class="rv-unit">题</span></div>';
+    }
+    html += '<section class="card"><div class="card-head"><h2>未来 7 天</h2><span class="muted">到期题量</span></div>' +
+      '<div class="rv-week">' + next7 + '</div></section>';
+
+    // 到期清单
+    if (due.length) {
+      html += '<section class="card"><div class="card-head"><h2>到期清单</h2><span class="muted">最多显示 20 条</span></div><div class="rv-list">';
+      due.slice(0, 20).forEach(function (it) {
+        var q = store.get(it.id);
+        if (!q) return;
+        html += '<button class="rv-item" data-qid="' + esc(q.id) + '">' +
+          '<span class="rv-tag">' + ((QB.KIND_NAME || {})[q.kind] || QB.TYPES[q.type] || '题') + '</span>' +
+          '<span class="rv-stem">' + esc(q.stem.slice(0, 46)) + '</span>' +
+          '<span class="rv-stage">第 ' + (it.n + 1) + ' 轮</span>' +
+          '</button>';
+      });
+      html += '</div></section>';
+    }
+
+    html += '</div>';
+
+    return {
+      html: html,
+      mount: function (root) {
+        function start(list) {
+          if (!list.length) { U.toast('没有到期题目'); return; }
+          App.startPracticeByIds(list.map(function (x) { return x.id; }));
+        }
+        U.on(root, 'click', '[data-act="rv-start"]', function () {
+          start(due.slice(0, 20));
+        });
+        U.on(root, 'click', '[data-act="rv-all"]', function () {
+          start(due.slice(0, 100));
+        });
+        U.on(root, 'click', '[data-qid]', function (e, b) {
+          var q = store.get(b.getAttribute('data-qid'));
+          if (q) App.views.openQuestion ? App.views.openQuestion(q.id) : start([{ id: q.id }]);
+        });
+      }
+    };
+  };
+
   Views.planStrip = function () {
+
     var plans = store.plans || [];
     if (!plans.length) return '';
     var infos = plans.map(planInfo).filter(Boolean);
@@ -1017,11 +1145,23 @@
 
   Views.settings = function () {
     var s = store.settings;
+    var curTheme = App.themeOf(App.themeId ? App.themeId() : s.theme);
+    var themeCards = App.THEMES.map(function (t) {
+      return '<button class="theme-card ' + (t.id === curTheme.id ? 'on' : '') + '" data-theme-id="' + t.id + '">' +
+        '<span class="theme-check">✓</span>' +
+        '<span class="theme-swatch">' + t.sw.map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span>' +
+        '<span class="theme-name">' + esc(t.name) + '</span>' +
+        '<span class="theme-desc">' + esc(t.desc) + '</span>' +
+        '</button>';
+    }).join('');
+
     var html = '<div class="page">' +
       '<div class="page-head"><h1>设置</h1></div>' +
       '<div class="card">' +
-        '<div class="set-row"><div><b>深色模式</b><div class="muted small">夜间刷题更护眼</div></div>' +
-          '<label class="switch"><input type="checkbox" data-set="dark" ' + (s.theme === 'dark' ? 'checked' : '') + '><i></i></label></div>' +
+        '<div class="card-head"><h2>外观风格</h2><span class="muted">点一下立刻换</span></div>' +
+        '<div class="theme-grid">' + themeCards + '</div>' +
+      '</div>' +
+      '<div class="card">' +
         '<div class="set-row"><div><b>答对后自动下一题</b><div class="muted small">单项选择题答对后 0.7 秒自动跳转</div></div>' +
           '<label class="switch"><input type="checkbox" data-set="autoNext" ' + (s.autoNext ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>打乱选项顺序</b><div class="muted small">避免死记选项位置</div></div>' +
@@ -1030,6 +1170,14 @@
           '<label class="switch"><input type="checkbox" data-set="chem" ' + (s.chem !== false ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>胶片质感</b><div class="muted small">页面上的细颗粒与暗角，觉得脏可以关掉</div></div>' +
           '<label class="switch"><input type="checkbox" data-set="grain" ' + (s.grain !== false ? 'checked' : '') + '><i></i></label></div>' +
+        '<div class="set-row"><div><b>字体</b><div class="muted small">不选就跟随当前皮肤</div></div>' +
+          '<div class="chips">' + [['auto','跟随皮肤'],['sys','系统黑体'],['serif','宋体'],['mono','等宽']].map(function (x) {
+            return '<button class="chip chip-btn ' + ((s.fontFamily || 'auto') === x[0] ? 'on' : '') + '" data-fontfamily="' + x[0] + '">' + x[1] + '</button>';
+          }).join('') + '</div></div>' +
+        '<div class="set-row"><div><b>动效</b><div class="muted small">页面转场、按钮反馈、数字滚动</div></div>' +
+          '<div class="chips">' + [['full','标准'],['soft','柔和'],['off','关闭']].map(function (x) {
+            return '<button class="chip chip-btn ' + ((s.motion || 'full') === x[0] ? 'on' : '') + '" data-motionlv="' + x[0] + '">' + x[1] + '</button>';
+          }).join('') + '</div></div>' +
         '<div class="set-row"><div><b>正文字号</b><div class="muted small">题目文字的显示大小</div></div>' +
           '<div class="chips">' + [0.9, 1, 1.15, 1.3].map(function (v) {
             return '<button class="chip chip-btn ' + (s.fontScale === v ? 'on' : '') + '" data-font="' + v + '">' + Math.round(v * 100) + '%</button>';
@@ -1069,19 +1217,40 @@
           var t = e.target;
           if (t.hasAttribute('data-set')) {
             var k = t.getAttribute('data-set');
-            if (k === 'dark') { store.settings.theme = t.checked ? 'dark' : 'light'; App.applyTheme(); }
-            else store.settings[k] = t.checked;
+            store.settings[k] = t.checked;
             if (k === 'grain' && App.applyFx) App.applyFx();
             store.saveSettings();
           }
         });
         root.addEventListener('click', function (e) {
-          var el = e.target.closest('[data-font],[data-act]');
+          var tc = e.target.closest('[data-theme-id]');
+          if (tc) {
+            store.settings.theme = tc.getAttribute('data-theme-id');
+            store.saveSettings();
+            App.applyTheme();
+            App.render();
+            return;
+          }
+          var el = e.target.closest('[data-font],[data-fontfamily],[data-motionlv],[data-act]');
           if (!el) return;
           if (el.hasAttribute('data-font')) {
             store.settings.fontScale = parseFloat(el.getAttribute('data-font'));
             store.saveSettings();
             App.applyFont();
+            App.render();
+            return;
+          }
+          if (el.hasAttribute('data-fontfamily')) {
+            store.settings.fontFamily = el.getAttribute('data-fontfamily');
+            store.saveSettings();
+            App.applyFontFamily();
+            App.render();
+            return;
+          }
+          if (el.hasAttribute('data-motionlv')) {
+            store.settings.motion = el.getAttribute('data-motionlv');
+            store.saveSettings();
+            App.applyMotion();
             App.render();
             return;
           }

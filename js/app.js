@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
   var App = global.App, U = App.util, store = App.store;
-  var ROUTES = { home: '首页', practice: '刷题', exam: '考试', plan: '复习计划', bank: '题库', wrong: '错题本', fav: '收藏', stats: '统计', settings: '设置' };
+  var ROUTES = { home: '首页', practice: '刷题', exam: '考试', plan: '复习计划', review: '智能复习', bank: '题库', wrong: '错题本', fav: '收藏', stats: '统计', settings: '设置' };
 
   function routeName() {
     var h = (location.hash || '').replace(/^#\/?/, '');
@@ -14,7 +14,7 @@
     U.$$('[data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === name);
     });
-    var map = { bank: 'home', wrong: 'practice', fav: 'practice' };
+    var map = { bank: 'home', wrong: 'practice', fav: 'practice', review: 'plan' };
     var tab = map[name] || name;
     U.$$('.tabbar [data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === tab);
@@ -41,6 +41,12 @@
       return;
     }
     view.innerHTML = r.html;
+    // 换页时才播放入场动画；同一页内重绘不重播，避免闪烁
+    if (App.lastRoute !== name) {
+      view.classList.add('route-in');
+      setTimeout(function () { view.classList.remove('route-in'); }, 700);
+    }
+    App.lastRoute = name;
     if (r.mount) {
       try { r.mount(view); } catch (err) { console.error(err); }
     }
@@ -57,13 +63,68 @@
     var on = store.settings.grain !== false;
     document.documentElement.setAttribute('data-fx', on ? 'on' : 'off');
   };
+  /* 多套皮肤：id / 名称 / 一句话 / 深色标记 / 色板 */
+  App.THEMES = [
+    { id: 'aurora', name: '极光', desc: '明亮玻璃 · 默认', dark: false, sw: ['#5b54f0', '#8b5cf6', '#22d3ee'] },
+    { id: 'midnight', name: '深空', desc: '夜里刷题不刺眼', dark: true, sw: ['#818cf8', '#a78bfa', '#0b1020'] },
+    { id: 'paper', name: '暖纸', desc: '书卷气 · 衬线字', dark: false, sw: ['#b45309', '#d97706', '#f2ebdf'] },
+    { id: 'mint', name: '薄荷', desc: '清新绿', dark: false, sw: ['#0d9488', '#84cc16', '#e9f4ef'] },
+    { id: 'cyber', name: '霓虹', desc: '赛博夜色', dark: true, sw: ['#22d3ee', '#f472b6', '#06050e'] },
+    { id: 'glass', name: '玻璃', desc: '玻璃拟态 · 弥散彩底', dark: false, sw: ['#8b5cf6', '#22d3ee', '#f472b6'] },
+    { id: 'liquid', name: '液态玻璃', desc: '折射高光 · 流动光泽', dark: false, sw: ['#6d5efc', '#a855f7', '#22d3ee'] },
+    { id: 'mono', name: '素白', desc: '极简黑白', dark: false, sw: ['#18181b', '#71717a', '#f4f4f2'] }
+  ];
+  App.themeOf = function (id) {
+    for (var i = 0; i < App.THEMES.length; i++) if (App.THEMES[i].id === id) return App.THEMES[i];
+    return App.THEMES[0];
+  };
+  /* 兼容老数据：light → 极光，dark → 深空 */
+  function normalizeTheme(t) {
+    if (t === 'dark') return 'midnight';
+    if (t === 'light' || !t) return 'aurora';
+    return t;
+  }
+
+
+  /* 当前实际生效的主题 id（昼夜 / 跟随系统时也要算对） */
+  App.themeId = function () {
+    return normalizeTheme(store.settings.theme);
+  };
   App.applyTheme = function () {
-    var t = store.settings.theme === 'dark' ? 'dark' : 'light';
-    document.documentElement.setAttribute('data-theme', t);
+    var id = App.themeId();
+    var th = App.themeOf(id);
+    var root = document.documentElement;
+    root.setAttribute('data-theme', th.id);
+    root.setAttribute('data-dark', th.dark ? '1' : '0');
     var btn = document.getElementById('btn-theme');
-    if (btn) btn.textContent = t === 'dark' ? '☀' : '◐';
+    if (btn) btn.textContent = th.dark ? '☀' : '◐';
   };
 
+  /* 顶栏按钮：亮 ↔ 暗 之间来回切 */
+  App.toggleTheme = function () {
+    var cur = App.themeOf(App.themeId());
+    store.settings.theme = cur.dark ? 'aurora' : 'midnight';
+    store.saveSettings();
+    App.applyTheme();
+  };
+
+  /* 专注模式：只留题目 */
+  App.applyFocus = function () {
+    var on = !!store.settings.focus;
+    document.documentElement.setAttribute('data-focus', on ? '1' : '0');
+  };
+  /* 动效强度：full / soft / off */
+  App.applyMotion = function () {
+    var m = store.settings.motion || 'full';
+    document.documentElement.setAttribute('data-motion', m);
+    if (App.motion) App.motion.enabled = (m !== 'off');
+  };
+
+  /* 字体偏好：auto（跟主题）/ serif / mono */
+  App.applyFontFamily = function () {
+    var f = store.settings.fontFamily || 'auto';
+    document.documentElement.setAttribute('data-font', f);
+  };
   App.applyFont = function () {
     var s = store.settings.fontScale || 1;
     document.documentElement.style.setProperty('--qscale', s);
@@ -73,7 +134,11 @@
     store.loadBank();
     App.applyTheme();
     App.applyFx();
+    App.applyFocus();
+    App.applyMotion();
+    App.applyFontFamily();
     App.applyFont();
+
 
     if (!location.hash) location.hash = '#/home';
     App.render();
@@ -104,12 +169,10 @@
 
     var themeBtn = document.getElementById('btn-theme');
     if (themeBtn) {
-      themeBtn.addEventListener('click', function () {
-        store.settings.theme = store.settings.theme === 'dark' ? 'light' : 'dark';
-        store.saveSettings();
-        App.applyTheme();
-      });
+      themeBtn.addEventListener('click', function () { App.toggleTheme(); });
     }
+
+    document.addEventListener('pointerdown', function (e) { if (App.motion && App.motion.ripple) App.motion.ripple(e); }, { passive: true });
 
     document.addEventListener('keydown', function (e) {
       if (routeName() !== 'practice') return;

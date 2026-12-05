@@ -14,11 +14,16 @@
     session: 'qb.session.v1',
     plan: 'qb.plan.v1',
     plans: 'qb.plans.v1',
-    answerEdit: 'qb.answerEdit.v1'
+    answerEdit: 'qb.answerEdit.v1',
+    notes: 'qb.notes.v1',
+    review: 'qb.review.v1'
   };
 
   var DEFAULTS = {
-    theme: 'light',
+    theme: 'aurora',
+    focus: false,
+    motion: 'full',
+    fontFamily: 'auto',
     autoNext: true,
     chem: true,
     grain: true,
@@ -142,6 +147,37 @@
   store.days = U.Storage.get(K.days, {});
   store.history = U.Storage.get(K.history, []);
   store.settings = Object.assign({}, DEFAULTS, U.Storage.get(K.settings, {}));
+  /* 艾宾浩斯复习队列：{ 题号: { n: 阶段, due: 'YYYY-MM-DD' } } */
+  var REVIEW_GAPS = [1, 2, 4, 7, 15, 30, 60];
+  store.review = U.Storage.get(K.review, {});
+  store.reviewGaps = REVIEW_GAPS;
+  store.scheduleReview = function (qid, ok) {
+    var cur = store.review[qid] || { n: 0, due: '' };
+    var n = ok ? Math.min(REVIEW_GAPS.length - 1, (cur.n || 0) + 1) : 0;
+    var d = new Date(); d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + REVIEW_GAPS[n]);
+    store.review[qid] = { n: n, due: U.fmtDate(d.getTime()) };
+    U.Storage.set(K.review, store.review);
+  };
+  store.dueReviews = function () {
+    var today = U.dayKey();
+    var out = [];
+    Object.keys(store.review).forEach(function (id) {
+      var it = store.review[id];
+      if (!it || !it.due) return;
+      if (it.due <= today && store.get(id)) out.push({ id: id, due: it.due, n: it.n });
+    });
+    out.sort(function (a, b) { return a.due < b.due ? -1 : 1; });
+    return out;
+  };
+  /* 每题笔记：{ 题号: '我记的东西' } */
+  store.notes = U.Storage.get(K.notes, {});
+  store.setNote = function (qid, text) {
+    if (text == null || text === '') delete store.notes[qid];
+    else store.notes[qid] = text;
+    U.Storage.set(K.notes, store.notes);
+  };
+  store.noteOf = function (qid) { return store.notes[qid] || ''; };
   /* 自改参考答案：{ 题号: '我自己的说法' }，只影响显示与对比，不改内置题库 */
   store.answerEdits = U.Storage.get(K.answerEdit, {});
   store.setAnswer = function (qid, text) {
@@ -192,6 +228,7 @@
     if (!q) return;
     var p = store.progress[q.id] || (store.progress[q.id] = { n: 0, ok: 0, t: 0 });
     p.n += 1;
+    if (store.scheduleReview) store.scheduleReview(q.id, correct !== false);
     if (correct) p.ok += 1;
     p.t = Date.now();
 
