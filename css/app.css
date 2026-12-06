@@ -2600,13 +2600,6 @@ html { scroll-behavior: smooth; }
 [data-motion="off"] body::after { animation: none !important; }
 
 /* ---------- 顶部导航高亮滑动 ---------- */
-.nav a { position: relative; }
-.nav a::after {
-  content: ""; position: absolute; left: 50%; right: 50%; bottom: 2px;
-  height: 2px; border-radius: 2px; background: var(--accent);
-  transition: left .26s var(--ease), right .26s var(--ease);
-}
-.nav a.active::after { left: 22%; right: 22%; }
 
 /* =============================================================
    液态玻璃 liquid glass
@@ -2804,3 +2797,73 @@ html { scroll-behavior: smooth; }
   .tabbar a { font-size: 10px; padding: 7px 0; }
   .tabbar a.active { font-size: 10px; }
 }
+/* =============================================================
+   导航「小圈」滑动指示器
+   背景胶囊在标签之间流动，而不是瞬间跳过去
+   ============================================================= */
+.nav { position: relative; }
+.nav a { position: relative; z-index: 1; }
+.nav a:hover { background: transparent; }
+.nav a.active {
+  background: none !important;
+  box-shadow: none !important;
+  color: #fff !important;
+}
+.nav-pill {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  border-radius: 10px; pointer-events: none;
+  background: var(--grad-pill);
+  box-shadow: var(--glow);
+  opacity: 0;
+  transition:
+    transform .46s var(--ease),
+    width .46s var(--ease),
+    height .46s var(--ease),
+    opacity .2s linear;
+}
+.nav-pill.no-anim { transition: none; }
+.nav-pill.ready { opacity: 1; }
+
+.tabbar { position: fixed; }
+.tabbar a { position: relative; z-index: 1; }
+.tabbar a.active {
+  background: none !important;
+  box-shadow: none !important;
+  color: #fff !important;
+}
+.tab-pill {
+  position: absolute; left: 0; top: 0; z-index: 0;
+  border-radius: 12px; pointer-events: none;
+  background: var(--grad-pill);
+  box-shadow: 0 6px 16px -8px rgba(99, 102, 241, .9);
+  opacity: 0;
+  transition:
+    transform .46s var(--ease),
+    width .46s var(--ease),
+    height .46s var(--ease),
+    opacity .2s linear;
+}
+.tab-pill.no-anim { transition: none; }
+.tab-pill.ready { opacity: 1; }
+
+/* 减弱/关闭动效时，小圈直接跳过去 */
+[data-motion="off"] .nav-pill,
+[data-motion="off"] .tab-pill,
+[data-motion="soft"] .nav-pill,
+[data-motion="soft"] .tab-pill { transition-duration: .12s; }
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill, .tab-pill { transition: opacity .12s linear; }
+}
+
+/* =============================================================
+   大题专项 · 闪卡
+   ============================================================= */
+.flash-hint {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 18px 0 6px; padding: 16px;
+  border-radius: 14px;
+  background: var(--surface-2); border: 1px dashed var(--line);
+}
+.flash-ans { margin: 16px 0 6px; }
+.flash-ans .ec-col { border: 0; background: none; padding: 0; }
+#flash-card .qfoot { margin-top: 14px; }
