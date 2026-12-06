@@ -2867,3 +2867,10 @@ html { scroll-behavior: smooth; }
 .flash-ans { margin: 16px 0 6px; }
 .flash-ans .ec-col { border: 0; background: none; padding: 0; }
 #flash-card .qfoot { margin-top: 14px; }
+/* 底部导航 8 项：再收一档，保证 390px 宽也不挤 */
+@media (max-width: 430px) {
+  .tabbar { left: 5px; right: 5px; padding: 4px; gap: 0; }
+  .tabbar a { font-size: 9.5px; padding: 7px 0; }
+  .tabbar a span { letter-spacing: -.02em; }
+  .tabbar a.active { font-size: 9.5px; }
+}
