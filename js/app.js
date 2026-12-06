@@ -2,7 +2,7 @@
 (function (global) {
   'use strict';
   var App = global.App, U = App.util, store = App.store;
-  var ROUTES = { home: '首页', practice: '刷题', exam: '考试', plan: '复习计划', review: '智能复习', bank: '题库', wrong: '错题本', fav: '收藏', stats: '统计', settings: '设置' };
+  var ROUTES = { home: '首页', practice: '刷题', exam: '考试', plan: '复习计划', review: '智能复习', essay: '大题专项', bank: '题库', wrong: '错题本', fav: '收藏', stats: '统计', settings: '设置' };
 
   function routeName() {
     var h = (location.hash || '').replace(/^#\/?/, '');
@@ -10,8 +10,41 @@
     return ROUTES[name] ? name : 'home';
   }
 
+  /* 让胶囊指示器滑到当前标签上 */
+  function movePill(container, pill, activeEl, animate) {
+    if (!container || !pill) return;
+    if (!activeEl) { pill.classList.remove('ready'); return; }
+    var cr = container.getBoundingClientRect();
+    var r = activeEl.getBoundingClientRect();
+    if (!r.width) { pill.classList.remove('ready'); return; }
+    if (!animate) {
+      pill.classList.add('no-anim');
+      // 强制回流，避免首帧也走渐变
+      void pill.offsetWidth;
+    }
+    pill.style.width = r.width + 'px';
+    pill.style.height = r.height + 'px';
+    pill.style.transform = 'translate(' + (r.left - cr.left) + 'px,' + (r.top - cr.top) + 'px)';
+    pill.classList.add('ready');
+    if (!animate) {
+      requestAnimationFrame(function () { pill.classList.remove('no-anim'); });
+    }
+  }
+
+  function ensurePill(container, cls) {
+    var pill = container.querySelector('.' + cls);
+    if (!pill) {
+      pill = document.createElement('i');
+      pill.className = cls;
+      container.insertBefore(pill, container.firstChild);
+    }
+    return pill;
+  }
+
+  var navPillDone = false;
+
   function highlightNav(name) {
-    U.$$('[data-nav]').forEach(function (a) {
+    U.$$('.nav [data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === name);
     });
     var map = { bank: 'home', wrong: 'practice', fav: 'practice' };
@@ -19,6 +52,20 @@
     U.$$('.tabbar [data-nav]').forEach(function (a) {
       a.classList.toggle('active', a.getAttribute('data-nav') === tab);
     });
+
+    // 顶部导航的小圈
+    var nav = document.querySelector('.nav');
+    if (nav) {
+      var act = nav.querySelector('a.active');
+      movePill(nav, ensurePill(nav, 'nav-pill'), act, navPillDone);
+      navPillDone = true;
+    }
+    // 手机底部导航的小圈
+    var bar = document.querySelector('.tabbar');
+    if (bar && bar.getBoundingClientRect().width > 0) {
+      var act2 = bar.querySelector('a.active');
+      movePill(bar, ensurePill(bar, 'tab-pill'), act2, true);
+    }
   }
 
   App.render = function () {
@@ -143,6 +190,17 @@
     if (!location.hash) location.hash = '#/home';
     App.render();
 
+    // 窗口尺寸变化时重新摆一下小圈（不播放动画）
+    var pillTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(pillTimer);
+      pillTimer = setTimeout(function () {
+        var nav = document.querySelector('.nav');
+        if (nav) movePill(nav, nav.querySelector('.nav-pill'), nav.querySelector('a.active'), false);
+        var bar = document.querySelector('.tabbar');
+        if (bar && bar.getBoundingClientRect().width > 0) movePill(bar, bar.querySelector('.tab-pill'), bar.querySelector('a.active'), false);
+      }, 120);
+    });
     window.addEventListener('hashchange', function () { App.render(); });
 
     // 顶栏：滚动后加深阴影，产生"浮起来"的层次

@@ -975,6 +975,224 @@
     };
   };
 
+  /* ================= 大题专项 ================= */
+  var essayState = {
+    subject: '', chapter: '', kinds: { short: 1, calc: 1, essay: 1 },
+    limit: 10, flash: false, deck: [], idx: 0, revealed: false
+  };
+
+  function bigQuestions() {
+    return store.validQuestions.filter(function (q) {
+      return q.kind === 'short' || q.kind === 'calc' || q.kind === 'essay';
+    });
+  }
+  function essayPool() {
+    var s = essayState;
+    return bigQuestions().filter(function (q) {
+      if (s.subject && q.subjectId !== s.subject) return false;
+      if (s.chapter && q.chapterId !== s.chapter) return false;
+      if (!s.kinds[q.kind]) return false;
+      return true;
+    });
+  }
+
+  function essaySetupHtml(all, pool) {
+    var s = essayState;
+    var byKind = { short: 0, calc: 0, essay: 0 };
+    all.forEach(function (q) { byKind[q.kind] = (byKind[q.kind] || 0) + 1; });
+
+    var html = '<div class="page">' +
+      '<div class="page-head"><h1>大题专项</h1>' +
+        '<p class="muted">简答 / 计算 / 综合题共 ' + all.length + ' 道，写完整理思路，再对参考答案自评。</p></div>';
+
+    html += '<section class="stat-row">' +
+      ui.statCard('大题总数', all.length + '<span class="unit">道</span>', '简答 ' + byKind.short + ' · 计算 ' + byKind.calc + ' · 综合 ' + byKind.essay, '', 'target') +
+      ui.statCard('当前范围', pool.length + '<span class="unit">道</span>', '已选条件下的题目', 'tone-blue', 'pulse') +
+      '</section>';
+
+    // 题型
+    html += '<div class="card"><div class="card-head"><h2>题型</h2><span class="muted">至少选一个</span></div>' +
+      '<div class="chips" id="es-kinds">' +
+        [['short', '简答题'], ['calc', '计算题'], ['essay', '综合题']].map(function (x) {
+          return '<button class="chip chip-btn ' + (s.kinds[x[0]] ? 'on' : '') + '" data-ekind="' + x[0] + '">' +
+            x[1] + ' <i>' + (byKind[x[0]] || 0) + '</i></button>';
+        }).join('') +
+      '</div></div>';
+
+    // 科目 / 章节
+    html += '<div class="card"><div class="card-head"><h2>范围</h2><span class="muted">选完立刻生效</span></div>' +
+      '<div class="chips" id="es-subject">' +
+        '<button class="chip chip-btn ' + (!s.subject ? 'on' : '') + '" data-esub="">全部科目</button>' +
+        store.subjects.map(function (sj) {
+          var n = all.filter(function (q) { return q.subjectId === sj.name; }).length;
+          if (!n) return '';
+          return '<button class="chip chip-btn ' + (s.subject === sj.name ? 'on' : '') + '" data-esub="' + esc(sj.name) + '">' +
+            esc(sj.name) + ' <i>' + n + '</i></button>';
+        }).join('') +
+      '</div>' +
+      '<div class="chips" id="es-chapter" style="margin-top:10px">' +
+        '<button class="chip chip-btn ' + (!s.chapter ? 'on' : '') + '" data-ech="">全部章节</button>' +
+        store.chapters.map(function (c) {
+          var n = all.filter(function (q) {
+            return q.chapterId === c.id && (!s.subject || q.subjectId === s.subject);
+          }).length;
+          if (!n) return '';
+          return '<button class="chip chip-btn ' + (s.chapter === c.id ? 'on' : '') + '" data-ech="' + c.id + '">' +
+            esc(c.name) + ' <i>' + n + '</i></button>';
+        }).join('') +
+      '</div></div>';
+
+    // 每章进度
+    var rows = '';
+    store.chapters.forEach(function (c) {
+      var list = all.filter(function (q) { return q.chapterId === c.id; });
+      if (!list.length) return;
+      var done = list.filter(function (q) { return store.progress[q.id]; }).length;
+      rows += '<div class="ts-row">' +
+        '<span class="chip">' + esc(c.name) + '</span>' +
+        '<div class="ts-bar">' + ui.progressBar(done / list.length, ui.chColor(c.name)) + '</div>' +
+        '<span class="ts-num">' + Math.round(done / list.length * 100) + '%</span>' +
+        '<span class="muted small">' + done + '/' + list.length + '</span></div>';
+    });
+    html += '<div class="card"><div class="card-head"><h2>各章进度</h2><span class="muted">做过的题占比</span></div>' +
+      '<div class="type-stats">' + rows + '</div></div>';
+
+    // 开练
+    html += '<div class="exam-start">' +
+      '<span class="muted">点「开始练习」进入逐题作答；「闪卡速览」不出题，直接翻答案。</span>' +
+      '<div class="exam-start-actions">' +
+        '<button class="btn btn-ghost" data-act="es-flash">闪卡速览</button>' +
+        '<button class="btn btn-primary btn-lg" data-act="es-start">开始练习（' + Math.min(s.limit, pool.length) + ' 道）</button>' +
+      '</div></div>';
+    html += '</div>';
+    return html;
+  }
+
+  function essayFlashHtml() {
+    var s = essayState;
+    var q = s.deck[s.idx] ? store.get(s.deck[s.idx]) : null;
+    if (!q) {
+      essayState.flash = false;
+      return '';
+    }
+    var prog = store.progress[q.id];
+    var html = '<div class="page">' +
+      '<div class="practice-top">' +
+        '<div class="pt-left">' +
+          '<button class="btn btn-sm btn-ghost" data-act="es-exit">退出</button>' +
+          '<span class="muted">闪卡 ' + (s.idx + 1) + ' / ' + s.deck.length + '</span>' +
+        '</div>' +
+        '<div class="pt-right"><span class="muted small">' + (prog ? '练过 ' + prog.n + ' 次' : '没练过') + '</span></div>' +
+      '</div>' +
+      ui.progressBar((s.idx + 1) / s.deck.length) +
+      '<div class="qcard" id="flash-card">' +
+        '<div class="qmeta">' + ui.metaLine(q) + '</div>' +
+        ui.stemHtml(q) +
+        (s.revealed
+          ? '<div class="answer-block flash-ans">' + App.ansWrapHtml(q, '') + '</div>'
+          : '<div class="flash-hint"><button class="btn btn-primary" data-act="es-reveal">显示参考答案</button>' +
+            '<span class="muted small">先在心里过一遍，再翻答案</span></div>') +
+        '<div class="qfoot">' +
+          '<button class="btn btn-ghost" data-act="es-prev" ' + (s.idx === 0 ? 'disabled' : '') + '>‹ 上一题</button>' +
+          '<div class="qfoot-mid">' +
+            (s.revealed
+              ? '<button class="btn btn-danger-soft" data-act="es-no">不会</button>' +
+                '<button class="btn btn-success" data-act="es-yes">会做</button>'
+              : '') +
+          '</div>' +
+          '<button class="btn btn-primary" data-act="es-next">' + (s.idx === s.deck.length - 1 ? '完成' : '下一题 ›') + '</button>' +
+        '</div>' +
+      '</div></div>';
+    return html;
+  }
+
+  Views.essay = function () {
+    var s = essayState;
+    var all = bigQuestions();
+    var pool = essayPool();
+
+    if (s.flash) {
+      var h = essayFlashHtml();
+      if (h) return { html: h, mount: essayFlashMount };
+      essayState.flash = false;
+    }
+
+    var html = essaySetupHtml(all, pool);
+
+    return {
+      html: html,
+      mount: function (root) {
+        U.on(root, 'click', '[data-ekind]', function (e, b) {
+          var k = b.getAttribute('data-ekind');
+          var on = 0;
+          Object.keys(s.kinds).forEach(function (x) { if (s.kinds[x]) on++; });
+          if (s.kinds[k] && on <= 1) { U.toast('至少留一个题型', 'warn'); return; }
+          s.kinds[k] = s.kinds[k] ? 0 : 1;
+          App.render();
+        });
+        U.on(root, 'click', '[data-esub]', function (e, b) {
+          s.subject = b.getAttribute('data-esub') || '';
+          s.chapter = '';
+          App.render();
+        });
+        U.on(root, 'click', '[data-ech]', function (e, b) {
+          s.chapter = b.getAttribute('data-ech') || '';
+          App.render();
+        });
+        U.on(root, 'click', '[data-act="es-start"]', function () {
+          var list = U.shuffle(essayPool().slice()).slice(0, s.limit);
+          if (!list.length) { U.toast('这个范围里没有大题', 'warn'); return; }
+          App.startPracticeByIds(list.map(function (q) { return q.id; }));
+        });
+        U.on(root, 'click', '[data-act="es-flash"]', function () {
+          var list = U.shuffle(essayPool().slice()).slice(0, Math.min(s.limit, 100));
+          if (!list.length) { U.toast('这个范围里没有大题', 'warn'); return; }
+          s.deck = list.map(function (q) { return q.id; });
+          s.idx = 0;
+          s.revealed = false;
+          s.flash = true;
+          App.render();
+        });
+      }
+    };
+  };
+
+  function essayFlashMount(root) {
+    var s = essayState;
+    U.on(root, 'click', '[data-act="es-exit"]', function () {
+      s.flash = false;
+      App.render();
+    });
+    U.on(root, 'click', '[data-act="es-reveal"]', function () {
+      s.revealed = true;
+      App.render();
+    });
+    U.on(root, 'click', '[data-act="es-prev"]', function () {
+      if (s.idx === 0) return;
+      s.idx--;
+      s.revealed = false;
+      App.render();
+    });
+    U.on(root, 'click', '[data-act="es-next"]', function () {
+      if (s.idx >= s.deck.length - 1) { s.flash = false; U.toast('这一组看完了'); App.render(); return; }
+      s.idx++;
+      s.revealed = false;
+      App.render();
+    });
+    function mark(ok) {
+      var q = store.get(s.deck[s.idx]);
+      if (!q) return;
+      store.recordEssay(q, ok);
+      U.toast(ok ? '记为会做' : '记为不会，已进错题本');
+      if (s.idx >= s.deck.length - 1) { s.flash = false; App.render(); return; }
+      s.idx++;
+      s.revealed = false;
+      App.render();
+    }
+    U.on(root, 'click', '[data-act="es-yes"]', function () { mark(true); });
+    U.on(root, 'click', '[data-act="es-no"]', function () { mark(false); });
+  }
+
   /* 首页上的小条：有计划才显示，多个计划时显示最紧急的那个 */
   /* ================= 智能复习（艾宾浩斯） ================= */
   Views.review = function () {
