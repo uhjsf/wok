@@ -25,6 +25,7 @@
     motion: 'full',
     fontFamily: 'auto',
     autoNext: true,
+    examAutoNext: true,
     chem: true,
     grain: true,
     shuffleOptions: false,

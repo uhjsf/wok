@@ -1472,6 +1472,19 @@
               a.picked = [pick];
             }
             refreshExam(root);
+            // 单选 / 判断题作答后自动跳下一题（可在设置里关掉）
+            if (store.settings.examAutoNext !== false && q.type !== 'multi' && q.type !== 'essay' &&
+                e2.idx < e2.items.length - 1 && !e2._advancing) {
+              e2._advancing = true;
+              setTimeout(function () {
+                e2._advancing = false;
+                if (!S.exam || S.exam !== e2 || e2.submitted) return;
+                if (e2.idx < e2.items.length - 1) {
+                  e2.idx += 1;
+                  App.render();
+                }
+              }, 320);
+            }
             return;
           }
           var act = el.getAttribute('data-act');

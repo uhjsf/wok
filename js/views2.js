@@ -1382,6 +1382,8 @@
       '<div class="card">' +
         '<div class="set-row"><div><b>答对后自动下一题</b><div class="muted small">单项选择题答对后 0.7 秒自动跳转</div></div>' +
           '<label class="switch"><input type="checkbox" data-set="autoNext" ' + (s.autoNext ? 'checked' : '') + '><i></i></label></div>' +
+        '<div class="set-row"><div><b>考试选完自动下一题</b><div class="muted small">试卷里点完单选 / 判断题，0.3 秒后自动跳到下一题</div></div>' +
+          '<label class="switch"><input type="checkbox" data-set="examAutoNext" ' + (s.examAutoNext !== false ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>打乱选项顺序</b><div class="muted small">避免死记选项位置</div></div>' +
           '<label class="switch"><input type="checkbox" data-set="shuffleOptions" ' + (s.shuffleOptions ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>化学式排版</b><div class="muted small">把 H2SO4 显示成 H₂SO₄、Ca(OH)2 显示成 Ca(OH)₂</div></div>' +
