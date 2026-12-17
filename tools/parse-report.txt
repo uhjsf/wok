@@ -3,11 +3,11 @@
 化工原理：1 章 / 4 小节 / 505 题
 
 图片题已补回：12 道
-已合并 HSE 题库：332 题
+已合并精馏-吸收题库：40 题
 
-题型分布(交互类型)： {'single': 761, 'judge': 409, 'essay': 101, 'multi': 66}
-题型分布(试卷分类)： {'single': 761, 'judge': 409, 'short': 51, 'calc': 15, 'multi': 66, 'essay': 35}
-可用题数：1328 / 1337
+题型分布(交互类型)： {'single': 640, 'judge': 274, 'essay': 101, 'multi': 30}
+题型分布(试卷分类)： {'single': 640, 'judge': 274, 'short': 51, 'calc': 15, 'multi': 30, 'essay': 35}
+可用题数：1036 / 1045
 异常题数：12
 
 === 科目 / 章节 ===
@@ -16,19 +16,10 @@
     分析化学        100 题  {'single': 70, 'judge': 20, 'short': 10}
     物理化学        150 题  {'single': 90, 'judge': 40, 'short': 20}
     有机化学        100 题  {'single': 70, 'judge': 24, 'short': 6}
-化工原理     共 505 题
+化工原理     共 545 题
     化工原理        505 题  {'single': 280, 'judge': 160, 'multi': 30, 'essay': 35}
-HSE安全    共 332 题
-    HSE 管理体系    130 题  {'single': 80, 'judge': 50}
-    模块一          20 题  {'single': 10, 'multi': 5, 'judge': 5}
-    模块二          20 题  {'single': 5, 'multi': 5, 'judge': 10}
-    模块三          25 题  {'single': 10, 'multi': 5, 'judge': 10}
-    模块四          20 题  {'single': 10, 'judge': 10}
-    模块五          17 题  {'single': 5, 'multi': 3, 'judge': 9}
-    模块六          15 题  {'single': 10, 'judge': 5}
-    模块七          16 题  {'single': 6, 'multi': 5, 'judge': 5}
-    模块八          44 题  {'single': 15, 'multi': 8, 'judge': 21}
-    模块十          25 题  {'single': 10, 'multi': 5, 'judge': 10}
+    精馏           20 题  {'single': 20}
+    吸收-解析        20 题  {'single': 20}
 
 === 异常明细（前 40 条）===
 q00434 [NO_OPTIONS,ANSWER_NOT_IN_OPTIONS] 有机化学 | 以下哪个属于 1,4-加成

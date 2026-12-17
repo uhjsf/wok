@@ -1061,6 +1061,7 @@
     html += '<div class="exam-start">' +
       '<span class="muted">点「开始练习」进入逐题作答；「闪卡速览」不出题，直接翻答案。</span>' +
       '<div class="exam-start-actions">' +
+        '<button class="btn btn-ghost" data-act="es-print">打印</button>' +
         '<button class="btn btn-ghost" data-act="es-flash">闪卡速览</button>' +
         '<button class="btn btn-primary btn-lg" data-act="es-start">开始练习（' + Math.min(s.limit, pool.length) + ' 道）</button>' +
       '</div></div>';
@@ -1144,6 +1145,9 @@
           if (!list.length) { U.toast('这个范围里没有大题', 'warn'); return; }
           App.startPracticeByIds(list.map(function (q) { return q.id; }));
         });
+        U.on(root, 'click', '[data-act="es-print"]', function () {
+          openEssayPrint(essayPool());
+        });
         U.on(root, 'click', '[data-act="es-flash"]', function () {
           var list = U.shuffle(essayPool().slice()).slice(0, Math.min(s.limit, 100));
           if (!list.length) { U.toast('这个范围里没有大题', 'warn'); return; }
@@ -1194,6 +1198,153 @@
   }
 
   /* 首页上的小条：有计划才显示，多个计划时显示最紧急的那个 */
+  /* ---------- 大题打印 ---------- */
+  var printOpts = { count: 0, answers: true, space: 'normal', name: '' };
+
+  function printAreaEl() {
+    var area = document.getElementById('print-area');
+    if (!area) {
+      area = document.createElement('div');
+      area.id = 'print-area';
+      document.body.appendChild(area);
+    }
+    return area;
+  }
+
+  function buildEssayPaper(list, opts) {
+    var lineCount = opts.space === 'tight' ? 3 : (opts.space === 'loose' ? 9 : 6);
+    var lineH = opts.space === 'tight' ? 22 : (opts.space === 'loose' ? 30 : 26);
+    var who = String(opts.name || '').trim();
+    var nameCell = who ? '姓名：<b class="pe-name">' + esc(who) + '</b>' : '姓名：____________';
+    var h = '<h1>大题专项练习</h1>' +
+      '<div class="print-head"><span>共 ' + list.length + ' 题 · 简答 / 计算 / 综合</span>' +
+      '<span>' + nameCell + '　得分：__________</span></div>' +
+      '<div class="print-meta">' + U.fmtDate(Date.now()) + '　·　' + (opts.answers ? '答案附在最后' : '仅题目') + '</div>';
+
+    list.forEach(function (q, i) {
+      h += '<div class="print-q">' +
+        '<div class="pq-stem">' + (i + 1) + '. ' + (App.chem ? App.chem(q.stem) : esc(q.stem)) +
+        (q.stemImg ? '<br><img src="' + esc(q.stemImg) + '" style="max-width:60%">' : '') +
+        '<span class="pq-kind">（' + (q.kind === 'calc' ? '计算' : q.kind === 'short' ? '简答' : '综合') + '）</span>' +
+        '</div>';
+      for (var k = 0; k < lineCount; k++) {
+        h += '<div class="print-line" style="height:' + lineH + 'pt"></div>';
+      }
+      h += '</div>';
+    });
+
+    if (opts.answers) {
+      h += '<div class="pe-ans-block"><h2>参考答案</h2>';
+      list.forEach(function (q, i) {
+        var ref = String((store.refAnswer ? store.refAnswer(q) : q.analysis) || '').trim();
+        h += '<div class="print-q"><div class="pq-ans pe-ans">' +
+          '<b class="pe-num">' + (i + 1) + '.</b> ' +
+          (ref ? (App.chem ? App.chem(ref) : esc(ref)) : '（原文档未给出参考答案）') + '</div></div>';
+      });
+      h += '</div>';
+    }
+    return h;
+  }
+
+  App.essayPaperHtml = function (list, opts) { return buildEssayPaper(list, opts || printOpts); };
+
+  var lastPaper = { html: '', at: 0 };
+
+  function doEssayPrint(list) {
+    var area = printAreaEl();
+    var html = buildEssayPaper(list, printOpts);
+    lastPaper = { html: html, at: Date.now() };
+    area.innerHTML = html;
+    // 打印期间给 <html> 打个标记：把应用界面彻底藏掉，只留白纸
+    var root = document.documentElement;
+    root.classList.add('printing');
+    // 注意：浏览器打印是异步的，这里不能定时清空内容，否则预览会变成白纸
+    var cleanup = function () {
+      window.removeEventListener('afterprint', cleanup);
+      root.classList.remove('printing');
+    };
+    window.addEventListener('afterprint', cleanup);
+    // 打印前再兜一次：万一内容被意外清空，这里补回来，避免打出白纸
+    var ensureFilled = function () {
+      var a = document.getElementById('print-area');
+      if (a && lastPaper.html && a.innerHTML.length < 50) {
+        a.innerHTML = lastPaper.html;
+      }
+    };
+    ensureFilled();
+    window.addEventListener('beforeprint', ensureFilled);
+    requestAnimationFrame(function () {
+      ensureFilled();
+      try {
+        window.print();
+      } catch (err) {
+        root.classList.remove('printing');
+        U.toast('打印失败，请试试浏览器菜单里的打印', 'warn');
+      }
+    });
+  }
+
+  function openEssayPrint(pool) {
+    if (!printOpts.name && store.settings.printName) printOpts.name = store.settings.printName;
+    var total = pool.length;
+    var counts = [0, 10, 20, 30].filter(function (n) { return n === 0 || n <= total; });
+    var html = '<div class="print-dialog">' +
+      '<div class="set-row"><div><b>姓名</b><div class="muted small">会印在答题纸抬头，留空则是一条横线</div></div>' +
+        '<input class="input print-name" id="p-name" maxlength="16" placeholder="填你的名字" value="' + esc(printOpts.name || '') + '">' +
+      '</div>' +
+      '<div class="set-row"><div><b>题目数量</b><div class="muted small">当前范围共 ' + total + ' 道</div></div>' +
+        '<div class="chips">' + counts.map(function (n) {
+          return '<button class="chip chip-btn ' + ((printOpts.count === n) ? 'on' : '') + '" data-pcount="' + n + '">' +
+            (n === 0 ? '全部' : n + ' 道') + '</button>';
+        }).join('') + '</div></div>' +
+      '<div class="set-row"><div><b>参考答案</b><div class="muted small">单独排到最后，方便对答案</div></div>' +
+        '<label class="switch"><input type="checkbox" id="p-answers" ' + (printOpts.answers ? 'checked' : '') + '><i></i></label></div>' +
+      '<div class="set-row"><div><b>答题空间</b><div class="muted small">每题留几行横线</div></div>' +
+        '<div class="chips">' + [['tight', '紧凑'], ['normal', '标准'], ['loose', '宽松']].map(function (x) {
+          return '<button class="chip chip-btn ' + (printOpts.space === x[0] ? 'on' : '') + '" data-pspace="' + x[0] + '">' + x[1] + '</button>';
+        }).join('') + '</div></div>' +
+      '<p class="muted small" style="margin-top:10px">点「打印」后，在打印窗口里选「另存为 PDF」就能导出电子版。</p>' +
+      '</div>';
+
+    U.modal({
+      title: '打印大题',
+      size: 'md',
+      html: html,
+      footer: '<button class="btn btn-ghost" data-print-cancel>取消</button>' +
+              '<button class="btn btn-primary" data-print-go>打印</button>',
+      onMount: function (wrap, close) {
+        U.on(wrap, 'click', '[data-pcount]', function (e, b) {
+          printOpts.count = parseInt(b.getAttribute('data-pcount'), 10);
+          U.$$('[data-pcount]', wrap).forEach(function (x) {
+            x.classList.toggle('on', parseInt(x.getAttribute('data-pcount'), 10) === printOpts.count);
+          });
+        });
+        U.on(wrap, 'click', '[data-pspace]', function (e, b) {
+          printOpts.space = b.getAttribute('data-pspace');
+          U.$$('[data-pspace]', wrap).forEach(function (x) {
+            x.classList.toggle('on', x.getAttribute('data-pspace') === printOpts.space);
+          });
+        });
+        var nameInp = wrap.querySelector('#p-name');
+        if (nameInp) {
+          nameInp.addEventListener('input', function () { printOpts.name = nameInp.value; });
+        }
+        var cb = wrap.querySelector('#p-answers');
+        if (cb) cb.addEventListener('change', function () { printOpts.answers = cb.checked; });
+        U.on(wrap, 'click', '[data-print-cancel]', close);
+        U.on(wrap, 'click', '[data-print-go]', function () {
+          var list = printOpts.count ? pool.slice(0, printOpts.count) : pool.slice();
+          if (!list.length) { U.toast('没有可打印的题目', 'warn'); return; }
+          store.settings.printName = String(printOpts.name || '').trim();
+          store.saveSettings();
+          close();
+          setTimeout(function () { doEssayPrint(list); }, 180);
+        });
+      }
+    });
+  }
+
+
   /* ================= 智能复习（艾宾浩斯） ================= */
   Views.review = function () {
     var due = store.dueReviews();
@@ -1384,6 +1535,8 @@
           '<label class="switch"><input type="checkbox" data-set="autoNext" ' + (s.autoNext ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>考试选完自动下一题</b><div class="muted small">试卷里点完单选 / 判断题，0.3 秒后自动跳到下一题</div></div>' +
           '<label class="switch"><input type="checkbox" data-set="examAutoNext" ' + (s.examAutoNext !== false ? 'checked' : '') + '><i></i></label></div>' +
+        '<div class="set-row"><div><b>专注模式</b><div class="muted small">刷题时隐藏顶栏和底栏，只留题目；离开刷题页自动恢复</div></div>' +
+          '<label class="switch"><input type="checkbox" data-set="focus" ' + (s.focus ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>打乱选项顺序</b><div class="muted small">避免死记选项位置</div></div>' +
           '<label class="switch"><input type="checkbox" data-set="shuffleOptions" ' + (s.shuffleOptions ? 'checked' : '') + '><i></i></label></div>' +
         '<div class="set-row"><div><b>化学式排版</b><div class="muted small">把 H2SO4 显示成 H₂SO₄、Ca(OH)2 显示成 Ca(OH)₂</div></div>' +
@@ -1439,6 +1592,7 @@
             var k = t.getAttribute('data-set');
             store.settings[k] = t.checked;
             if (k === 'grain' && App.applyFx) App.applyFx();
+            if (k === 'focus' && App.applyFocus) App.applyFocus();
             store.saveSettings();
           }
         });

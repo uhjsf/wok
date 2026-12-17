@@ -496,14 +496,15 @@ def main():
     log('')
     log('图片题已补回：%d 道' % patched)
 
-    # 合并 HSE 安全题库（由 tools/parse_hse.py 生成）
-    hse_path = os.path.join(BASE, 'data', 'hse.json')
-    if os.path.exists(hse_path):
-        hse = json.load(open(hse_path, encoding='utf-8'))
-        subjects.extend(hse['subjects'])
-        all_chapters.extend(hse['chapters'])
-        all_questions.extend(hse['questions'])
-        log('已合并 HSE 题库：%d 题' % len(hse['questions']))
+
+    # 合并精馏-吸收单选题（由 tools/parse_jl.py 生成）
+    jl_path = os.path.join(BASE, 'data', 'jl.json')
+    if os.path.exists(jl_path):
+        jl = json.load(open(jl_path, encoding='utf-8'))
+        subjects.extend(jl['subjects'])
+        all_chapters.extend(jl['chapters'])
+        all_questions.extend(jl['questions'])
+        log('已合并精馏-吸收题库：%d 题' % len(jl['questions']))
     # 统计
     kinds = collections.Counter(q['kind'] for q in all_questions)
     types = collections.Counter(q['type'] for q in all_questions)

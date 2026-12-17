@@ -795,6 +795,12 @@
 
   function practiceDoneHtml() {
     var s = S.practice;
+    // 做完一组就退出专注，回到正常布局
+    if (store.settings.focus) {
+      store.settings.focus = false;
+      store.saveSettings();
+      if (App.applyFocus) App.applyFocus();
+    }
     var done = 0, right = 0;
     for (var k in s.answers) { if (s.answers[k].done) { done++; if (s.answers[k].ok) right++; } }
     var sec = (Date.now() - s.startedAt) / 1000;
@@ -826,6 +832,7 @@
     var s = S.practice;
     var answered = answeredCount(s);
     var html = '<div class="page">' +
+      (store.settings.focus ? '<button class="focus-exit" data-act="focus-exit" title="退出专注（Esc）">✕ 退出专注</button>' : '') +
       '<div class="practice-top">' +
         '<div class="pt-left">' +
           '<button class="btn btn-sm btn-ghost" data-act="open-setup">筛选</button>' +
@@ -943,6 +950,12 @@
           break;
         case 'focus':
           store.settings.focus = !store.settings.focus;
+          store.saveSettings();
+          if (App.applyFocus) App.applyFocus('practice');
+          App.render();
+          break;
+        case 'focus-exit':
+          store.settings.focus = false;
           store.saveSettings();
           if (App.applyFocus) App.applyFocus();
           App.render();
@@ -1095,12 +1108,6 @@
       counts: { single: 40, multi: 0, judge: 20, short: 6, calc: 2, essay: 0 },
       scores: { single: 2, multi: 2, judge: 1, short: 5, calc: 10, essay: 10 },
       minutes: 120
-    },
-    'HSE安全': {
-      total: 100,
-      counts: { single: 30, multi: 10, judge: 20, short: 0, calc: 0, essay: 0 },
-      scores: { single: 2, multi: 2, judge: 1, short: 5, calc: 10, essay: 10 },
-      minutes: 90
     },
     '化工原理': {
       total: 150,

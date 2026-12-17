@@ -1023,16 +1023,51 @@ code {
 /* ---------------- 打印 ---------------- */
 #print-area { display: none; }
 @media print {
+  /* 打印时关掉一切背景与阴影，出来就是白纸 */
+  * {
+    background: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+  html, body, #print-area {
+    background: #fff !important;
+    background-image: none !important;
+    color: #000 !important;
+  }
   body::before, body::after { display: none !important; }
+  /* 胶片颗粒和暗角挂在 <html> 的伪元素上，打印必须一起关掉，否则会被整页栅格化成几 MB 的图 */
+  html::before, html::after { display: none !important; content: none !important; }
   body > *:not(#print-area) { display: none !important; }
-  #print-area { display: block !important; padding: 0; color: #000; font-size: 12pt; }
+  #print-area { display: block !important; padding: 0; color: #000; font-size: 12pt; background: #fff !important; }
   #print-area h1 { font-size: 18pt; text-align: center; margin-bottom: 4pt; }
-  .print-meta { text-align: center; color: #666; font-size: 10pt; margin-bottom: 14pt; }
+  .print-meta { text-align: left; color: #666; font-size: 9.5pt; margin-bottom: 12pt; }
   .print-q { page-break-inside: avoid; margin-bottom: 14pt; }
   .pq-stem { font-weight: 600; margin-bottom: 4pt; line-height: 1.6; white-space: pre-wrap; }
   .pq-opts { display: flex; flex-wrap: wrap; gap: 4pt 18pt; margin-bottom: 4pt; }
   .pq-ans { color: #444; border-top: 1px dashed #bbb; padding-top: 3pt; font-size: 10.5pt; }
   .pq-blank { height: 18pt; }
+
+  /* 大题打印 */
+  .print-head {
+    display: flex; justify-content: space-between;
+    font-size: 10.5pt; border-bottom: 1px solid #333;
+    padding-bottom: 5pt; margin: 6pt 0 10pt;
+  }
+  .pq-kind { font-weight: 400; color: #666; font-size: 10pt; margin-left: 4pt; }
+  .print-line {
+    border-bottom: 1px solid #d8d8d8;
+    margin-top: 4pt;
+  }
+  .pe-ans-block { page-break-before: always; }
+  .pe-ans-block h2 { font-size: 15pt; margin: 0 0 10pt; }
+  .pe-ans { border: 0; padding: 0; color: #111; font-size: 11pt; line-height: 1.8; }
+  .pe-ans-block .print-q { margin-bottom: 10pt; }
+  .pe-num { font-weight: 700; margin-right: 2pt; }
+
+  /* 打印设置弹窗（屏幕上看） */
 }
 
 /* ---------------- 响应式 ---------------- */
@@ -2878,3 +2913,31 @@ html { scroll-behavior: smooth; }
   .tabbar a span { letter-spacing: -.02em; }
   .tabbar a.active { font-size: 9.5px; }
 }
+/* 打印期间：把应用外壳整个藏掉，只留 #print-area */
+@media print {
+  html.printing .app,
+  html.printing .tabbar,
+  html.printing .toast,
+  html.printing #modal-root { display: none !important; }
+}
+/* 打印弹窗：姓名输入与纸张姓名 */
+.print-name { width: 160px; text-align: center; }
+.pe-name { font-weight: 700; }
+/* 打印区：屏幕上完全不显示，只在打印时出现 */
+#print-area { display: none; }
+/* 专注模式：右上角常驻退出按钮，防止"退不出去" */
+.focus-exit {
+  position: fixed; top: 14px; right: 14px; z-index: 80;
+  padding: 7px 14px; border-radius: 999px;
+  font: inherit; font-size: 12.5px; cursor: pointer;
+  color: var(--text-2); background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: .18s;
+}
+.focus-exit:hover { color: var(--accent); border-color: var(--accent); }
+[data-focus="1"] .view { padding-top: 46px; }
+/* 专注时用右上角浮标退出，页内那个按钮不重复显示 */
+[data-focus="1"] .pt-right [data-act="focus"] { display: none; }

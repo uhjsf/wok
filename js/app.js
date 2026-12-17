@@ -98,6 +98,7 @@
       try { r.mount(view); } catch (err) { console.error(err); }
     }
     highlightNav(name);
+    App.applyFocus(name);          // 只在这页是刷题时才保持专注
     document.title = ROUTES[name] + ' · 智题';
     window.scrollTo({ top: 0, behavior: 'auto' });
     if (App.motion) {
@@ -156,8 +157,10 @@
   };
 
   /* 专注模式：只留题目 */
-  App.applyFocus = function () {
+  /* 专注模式只在刷题页生效，离开就恢复顶栏，避免"卡没" */
+  App.applyFocus = function (route) {
     var on = !!store.settings.focus;
+    if (route && route !== 'practice') on = false;
     document.documentElement.setAttribute('data-focus', on ? '1' : '0');
   };
   /* 动效强度：full / soft / off */
@@ -231,6 +234,17 @@
     }
 
     document.addEventListener('pointerdown', function (e) { if (App.motion && App.motion.ripple) App.motion.ripple(e); }, { passive: true });
+
+    // Esc 一键退出专注模式
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && store.settings.focus &&
+          document.documentElement.getAttribute('data-focus') === '1') {
+        store.settings.focus = false;
+        store.saveSettings();
+        App.applyFocus();
+        App.render();
+      }
+    });
 
     document.addEventListener('keydown', function (e) {
       if (routeName() !== 'practice') return;
