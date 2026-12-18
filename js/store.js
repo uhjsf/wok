@@ -55,7 +55,39 @@
     }
     if (!bank) bank = { meta: { title: '空题库', count: 0 }, chapters: [], sections: [], questions: [] };
     store.applyBank(bank);
+    store.pruneStale();
     return store.bank;
+  };
+
+  /* 删掉已不在题库里的题号记录（比如删掉的 HSE 科目），否则覆盖率会超过 100% */
+  store.pruneStale = function () {
+    var map = store.map || {};
+    var changed = false;
+    Object.keys(store.progress).forEach(function (id) {
+      if (!map[id]) { delete store.progress[id]; changed = true; }
+    });
+    Object.keys(store.wrongMap).forEach(function (id) {
+      if (!map[id]) { delete store.wrongMap[id]; changed = true; }
+    });
+    store.favList = store.favList.filter(function (id) {
+      if (!map[id]) { changed = true; return false; }
+      return true;
+    });
+    if (store.review) {
+      Object.keys(store.review).forEach(function (id) {
+        if (!map[id]) { delete store.review[id]; changed = true; }
+      });
+    }
+    (store.plans || []).forEach(function (pl) {
+      if (pl.done) Object.keys(pl.done).forEach(function (id) { if (!map[id]) { delete pl.done[id]; changed = true; } });
+    });
+    if (changed) {
+      U.Storage.set(K.progress, store.progress);
+      U.Storage.set(K.wrong, store.wrongMap);
+      U.Storage.set(K.fav, store.favList);
+      if (store.review) U.Storage.set(K.review, store.review);
+      store.savePlans();
+    }
   };
 
   store.applyBank = function (bank) {
@@ -203,6 +235,7 @@
   }
   store.savePlans = function () { U.Storage.set(K.plans, store.plans); };
 
+
   /* 每天「碰过几道题」——按每题最近一次作答时间算，重复刷同一题只算一次 */
   store.dayCounts = function () {
     var out = {};
@@ -286,7 +319,10 @@
   /* ---------- 统计 ---------- */
   store.stats = function () {
     var answered = 0, attempts = 0, right = 0;
+    var validSet = {};
+    (store.validQuestions || []).forEach(function (q) { validSet[q.id] = 1; });
     for (var id in store.progress) {
+      if (!validSet[id]) continue;          // 旧题（已删科目等）不计入
       var p = store.progress[id];
       answered += 1;
       attempts += p.n;
@@ -299,7 +335,7 @@
       attempts: attempts,
       right: right,
       accuracy: attempts ? right / attempts : 0,
-      coverage: total ? answered / total : 0,
+      coverage: total ? Math.min(1, answered / total) : 0,
       wrong: store.wrongCount(),
       fav: store.favList.length
     };
