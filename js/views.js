@@ -23,7 +23,14 @@
   var TYPE_CLASS = { single: 't-single', multi: 't-multi', judge: 't-judge', essay: 't-essay' };
 
   function typeChip(q) {
-    return '<span class="chip ' + (TYPE_CLASS[q.type] || '') + '">' + (QB.TYPES[q.type] || '题目') + '</span>';
+    var label = QB.TYPES[q.type] || '题目';
+    // 主观题按 kind 细分：填空题 / 简答题 / 计算题（type 都是 essay）
+    if (q.type === 'essay' && q.kind) {
+      if (q.kind === 'fill') label = '填空题';
+      else if (q.kind === 'short') label = '简答题';
+      else if (q.kind === 'calc') label = '计算题';
+    }
+    return '<span class="chip ' + (TYPE_CLASS[q.type] || '') + '">' + label + '</span>';
   }
   function metaLine(q) {
     var h = typeChip(q);
@@ -540,7 +547,7 @@
         });
         U.on(root, 'click', '[data-chapter]', function (e, el) {
           var id = el.getAttribute('data-chapter');
-          startPractice({ chapters: [id], types: ['single', 'multi', 'judge'], range: 'all', limit: 30, shuffleOptions: store.settings.shuffleOptions });
+          startPractice({ chapters: [id], types: ['single', 'multi', 'judge', 'fill', 'short', 'calc', 'essay'], range: 'all', limit: 30, shuffleOptions: store.settings.shuffleOptions });
         });
       }
     };
@@ -551,7 +558,7 @@
     return {
       subjects: [],
       chapters: [],
-      types: ['single', 'multi', 'judge'],
+      types: ['single', 'multi', 'judge', 'fill', 'short', 'calc', 'essay'],
       range: 'all',
       limit: 30,
       order: 'random'
@@ -750,6 +757,34 @@
     return n;
   }
 
+
+  /* ---------- 选择题计时 ---------- */
+  var qTimer = null;
+  function isTimedQ(q) {
+    return q.type === 'single' || q.type === 'multi' || q.type === 'judge';
+  }
+  function qStartOf(s, q) {
+    if (!s.qStart) s.qStart = {};
+    if (!s.qStart[q.id]) s.qStart[q.id] = Date.now();
+    return s.qStart[q.id];
+  }
+  function fmtQTime(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var m = Math.floor(sec / 60), ss = sec % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (ss < 10 ? '0' : '') + ss;
+  }
+  function startQTimer(root) {
+    if (qTimer) { clearInterval(qTimer); qTimer = null; }
+    if (!root || !root.querySelector('#qtime')) return;
+    qTimer = setInterval(function () {
+      if (!document.body.contains(root)) { clearInterval(qTimer); qTimer = null; return; }
+      var el = root.querySelector('#qtime');
+      if (!el) { clearInterval(qTimer); qTimer = null; return; }
+      var start = parseInt(el.getAttribute('data-start'), 10) || Date.now();
+      el.textContent = '⏱ ' + fmtQTime((Date.now() - start) / 1000);
+    }, 1000);
+  }
+
   function practiceCardHtml() {
     var s = S.practice;
     if (!s) return '';
@@ -761,9 +796,18 @@
     var optList = q.type === 'judge' ? null : shownOptions(q, s);
     var q2 = q.type === 'judge' ? q : { type: q.type, options: optList, answer: q.answer, stem: q.stem };
 
+    var timeChip = '';
+    if (isTimedQ(q)) {
+      if (st && st.done) {
+        timeChip = '<span class="qtime done">⏱ 用时 ' + (st.ms ? Math.round(st.ms / 1000) : 0) + ' 秒</span>';
+      } else {
+        var t0 = qStartOf(s, q);
+        timeChip = '<span class="qtime" id="qtime" data-start="' + t0 + '">⏱ ' + fmtQTime((Date.now() - t0) / 1000) + '</span>';
+      }
+    }
     var html = '<div class="qcard">';
     html += '<div class="qmeta">' + metaLine(q) +
-      '<span class="qcount">第 ' + (s.idx + 1) + ' / ' + s.pool.length + ' 题</span>' +
+      '<span class="qcount">第 ' + (s.idx + 1) + ' / ' + s.pool.length + ' 题</span>' + timeChip +
       '<button class="icon-btn fav-btn ' + (store.isFav(q.id) ? 'on' : '') + '" data-act="fav" title="收藏">' +
         (store.isFav(q.id) ? '★' : '☆') + '</button></div>';
     html += stemHtml(q);
@@ -853,6 +897,7 @@
   };
 
   function mountPractice(root) {
+    startQTimer(root);
     root.addEventListener('click', function (e) {
       var el = e.target.closest('[data-act],[data-pick],.opt');
       if (!el) return;
@@ -874,7 +919,8 @@
           return;
         }
         // 单选 / 判断：立即判定
-        s.answers[q.id] = { picked: [pick], done: true, ok: QB.judgeAnswer(q, [pick]) };
+        s.answers[q.id] = { picked: [pick], done: true, ok: QB.judgeAnswer(q, [pick]),
+          ms: Math.max(0, Date.now() - (qStartOf(s, q))) };
         store.record(q, s.answers[q.id].ok);
         if (s.planId && App.planMark) App.planMark(s.planId, q.id);
         saveSession();
@@ -903,6 +949,7 @@
           if (!st2.picked.length) { U.toast('请先选择答案', 'warn'); return; }
           st2.done = true;
           st2.ok = QB.judgeAnswer(q2, st2.picked);
+          st2.ms = Math.max(0, Date.now() - qStartOf(s, q2));
           s.answers[q2.id] = st2;
           store.record(q2, st2.ok);
           if (s.planId && App.planMark) App.planMark(s.planId, q2.id);
@@ -964,7 +1011,7 @@
           startPractice(s ? s.filter : defaultFilter());
           break;
         case 'review-wrong':
-          if (s) startPractice({ chapters: [], types: ['single', 'multi', 'judge'], range: 'wrong', limit: 0, order: 'random' });
+          if (s) startPractice({ chapters: [], types: ['single', 'multi', 'judge', 'fill', 'short', 'calc', 'essay'], range: 'wrong', limit: 0, order: 'random' });
           break;
       }
     });
@@ -1081,6 +1128,7 @@
     var bar = root.querySelector('.practice-top + .bar > i');
     if (bar && s) bar.style.width = Math.min(100, Object.keys(s.answers).length / Math.max(1, s.pool.length) * 100) + '%';
     if (s && s.idx >= s.pool.length && !s._finished) { s._finished = true; finishPractice(); }
+    startQTimer(root);
   }
 
   function saveSession() {
@@ -1094,6 +1142,7 @@
     { k: 'single', name: '单选题' },
     { k: 'multi', name: '多选题' },
     { k: 'judge', name: '判断题' },
+    { k: 'fill', name: '填空题' },
     { k: 'short', name: '简答题' },
     { k: 'calc', name: '计算题' },
     { k: 'essay', name: '综合题' }
@@ -1101,25 +1150,16 @@
   var KIND_NAME = {};
   KIND_LIST.forEach(function (x) { KIND_NAME[x.k] = x.name; });
 
-  /* 各科目的标准卷结构 */
+  /* 标准卷结构：合成氨题库（整库成卷） */
   var PAPER_PRESETS = {
-    '综合化学': {
-      total: 150,
-      counts: { single: 40, multi: 0, judge: 20, short: 6, calc: 2, essay: 0 },
-      scores: { single: 2, multi: 2, judge: 1, short: 5, calc: 10, essay: 10 },
-      minutes: 120
-    },
-    '化工原理': {
-      total: 150,
-      counts: { single: 50, multi: 10, judge: 20, short: 0, calc: 0, essay: 2 },
-      scores: { single: 2, multi: 1, judge: 1, short: 5, calc: 10, essay: 10 },
+    '合成氨': {
+      total: 231,
+      counts: { single: 44, multi: 6, judge: 13, fill: 14, short: 18, calc: 0, essay: 0 },
+      scores: { single: 2, multi: 2, judge: 1, fill: 2, short: 5, calc: 10, essay: 10 },
       minutes: 120
     }
   };
-  /* 章节占比（综合化学：无机 30 / 分析 30 / 有机 20 / 物化 20） */
-  var SUBJECT_WEIGHTS = {
-    '综合化学': { '无机化学': 30, '分析化学': 30, '有机化学': 20, '物理化学': 20 }
-  };
+  var SUBJECT_WEIGHTS = {};
 
   function defaultCfg() {
     var subj = (store.subjects[0] && store.subjects[0].name) || '';

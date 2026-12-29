@@ -2941,3 +2941,15 @@ html { scroll-behavior: smooth; }
 [data-focus="1"] .view { padding-top: 46px; }
 /* 专注时用右上角浮标退出，页内那个按钮不重复显示 */
 [data-focus="1"] .pt-right [data-act="focus"] { display: none; }
+/* =============================================================
+   选择题计时
+   ============================================================= */
+.qtime {
+  display: inline-flex; align-items: center; margin-left: 8px;
+  padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-variant-numeric: tabular-nums;
+  color: var(--accent); background: var(--accent-soft);
+  border: 1px solid var(--line-2);
+  letter-spacing: .02em;
+}
+.qtime.done { color: var(--muted); background: var(--surface-2); }

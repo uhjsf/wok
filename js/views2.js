@@ -977,13 +977,13 @@
 
   /* ================= 大题专项 ================= */
   var essayState = {
-    subject: '', chapter: '', kinds: { short: 1, calc: 1, essay: 1 },
+    subject: '', chapter: '', kinds: { fill: 1, short: 1, calc: 1, essay: 1 },
     limit: 10, flash: false, deck: [], idx: 0, revealed: false
   };
 
   function bigQuestions() {
     return store.validQuestions.filter(function (q) {
-      return q.kind === 'short' || q.kind === 'calc' || q.kind === 'essay';
+      return q.kind === 'fill' || q.kind === 'short' || q.kind === 'calc' || q.kind === 'essay';
     });
   }
   function essayPool() {
@@ -998,22 +998,22 @@
 
   function essaySetupHtml(all, pool) {
     var s = essayState;
-    var byKind = { short: 0, calc: 0, essay: 0 };
+    var byKind = { fill: 0, short: 0, calc: 0, essay: 0 };
     all.forEach(function (q) { byKind[q.kind] = (byKind[q.kind] || 0) + 1; });
 
     var html = '<div class="page">' +
       '<div class="page-head"><h1>大题专项</h1>' +
-        '<p class="muted">简答 / 计算 / 综合题共 ' + all.length + ' 道，写完整理思路，再对参考答案自评。</p></div>';
+        '<p class="muted">填空 / 简答 / 计算 / 综合题共 ' + all.length + ' 道，写完整理思路，再对参考答案自评。</p></div>';
 
     html += '<section class="stat-row">' +
-      ui.statCard('大题总数', all.length + '<span class="unit">道</span>', '简答 ' + byKind.short + ' · 计算 ' + byKind.calc + ' · 综合 ' + byKind.essay, '', 'target') +
+      ui.statCard('大题总数', all.length + '<span class="unit">道</span>', '填空 ' + byKind.fill + ' · 简答 ' + byKind.short + ' · 计算 ' + byKind.calc + ' · 综合 ' + byKind.essay, '', 'target') +
       ui.statCard('当前范围', pool.length + '<span class="unit">道</span>', '已选条件下的题目', 'tone-blue', 'pulse') +
       '</section>';
 
     // 题型
     html += '<div class="card"><div class="card-head"><h2>题型</h2><span class="muted">至少选一个</span></div>' +
       '<div class="chips" id="es-kinds">' +
-        [['short', '简答题'], ['calc', '计算题'], ['essay', '综合题']].map(function (x) {
+        [['fill', '填空题'], ['short', '简答题'], ['calc', '计算题'], ['essay', '综合题']].map(function (x) {
           return '<button class="chip chip-btn ' + (s.kinds[x[0]] ? 'on' : '') + '" data-ekind="' + x[0] + '">' +
             x[1] + ' <i>' + (byKind[x[0]] || 0) + '</i></button>';
         }).join('') +
@@ -1225,7 +1225,7 @@
       h += '<div class="print-q">' +
         '<div class="pq-stem">' + (i + 1) + '. ' + (App.chem ? App.chem(q.stem) : esc(q.stem)) +
         (q.stemImg ? '<br><img src="' + esc(q.stemImg) + '" style="max-width:60%">' : '') +
-        '<span class="pq-kind">（' + (q.kind === 'calc' ? '计算' : q.kind === 'short' ? '简答' : '综合') + '）</span>' +
+        '<span class="pq-kind">（' + (q.kind === 'fill' ? '填空' : q.kind === 'calc' ? '计算' : q.kind === 'short' ? '简答' : '综合') + '）</span>' +
         '</div>';
       for (var k = 0; k < lineCount; k++) {
         h += '<div class="print-line" style="height:' + lineH + 'pt"></div>';
